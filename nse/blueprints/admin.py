@@ -176,22 +176,311 @@ def dashboard():
 @login_required
 @manager_required
 def amc_module():
-    active_count  = Contract.query.filter_by(status="active").count()
-    all_pending = Contract.query.filter_by(status="pending")\
-        .options(selectinload(Contract.service_quotations))\
-        .order_by(Contract.created_at.desc()).all()
-    pending_apps = [c for c in all_pending if c.show_in_contracts]
-    pending_count = len(pending_apps)
-    expired_count = Contract.query.filter(
-        Contract.status.in_(["expired", "cancelled"])).count()
-    upcoming = Visit.query.filter(
-        Visit.status.in_(["scheduled", "in_progress"]),
-        Visit.scheduled_date != None)\
-        .order_by(Visit.scheduled_date).limit(12).all()
-    return render_template("admin/amc_module.html",
-                           active_count=active_count, pending_count=pending_count,
-                           expired_count=expired_count, pending_apps=pending_apps,
-                           upcoming=upcoming)
+    today = date.today()
+    tomorrow = today + timedelta(days=1)
+    in_7_days = today + timedelta(days=7)
+    in_30_days = today + timedelta(days=30)
+    month_start = today.replace(day=1)
+    if today.month == 12:
+        month_end = today.replace(year=today.year + 1, month=1, day=1) - timedelta(days=1)
+    else:
+        month_end = today.replace(month=today.month + 1, day=1) - timedelta(days=1)
+
+    all_contracts = Contract.query.options(
+        selectinload(Contract.customer),
+        selectinload(Contract.visits).selectinload(Visit.technician),
+        selectinload(Contract.visits).selectinload(Visit.technicians),
+    ).all()
+
+    def _client_name(c):
+        if c.customer and c.customer.name:
+            return c.customer.name
+        return c.applicant_name or "—"
+
+    def _client_phone(c):
+        if c.customer and c.customer.phone:
+            return c.customer.phone
+        return c.applicant_phone or "—"
+
+    def _maps_url(c):
+        if c.latitude and c.longitude:
+            return f"https://www.google.com/maps?q={c.latitude},{c.longitude}"
+        return None
+
+    def _quarter_label(d):
+        if not d:
+            return "—"
+        q = (d.month - 1) // 3 + 1
+        return f"Q{q}"
+
+    def _amc_status_label(c):
+        if c.status == "active":
+            if c.end_date and c.end_date < today:
+                return "Expired"
+            return "Active"
+        return (c.status or "pending").title()
+
+    total_amc_sites = len(all_contracts)
+    active_contracts = [c for c in all_contracts if c.status == "active" and (not c.end_date or c.end_date >= today)]
+    expired_contracts = [c for c in all_contracts if c.status in ("expired", "cancelled") or (c.status == "active" and c.end_date and c.end_date < today)]
+    active_count = len(active_contracts)
+    expired_count = len(expired_contracts)
+
+    # All visits across all contracts
+    all_visits = []
+    for c in all_contracts:
+        for v in (c.visits or []):
+            all_visits.append((c, v))
+
+    completed_visits = [(c, v) for c, v in all_visits if v.status == "completed"]
+    cancelled_visits = [(c, v) for c, v in all_visits if v.status == "cancelled"]
+    open_visits = [(c, v) for c, v in all_visits if v.status in ("scheduled", "in_progress") and v.scheduled_date]
+
+    overdue_visits = [(c, v) for c, v in open_visits if v.scheduled_date < today]
+    due_today_visits = [(c, v) for c, v in open_visits if v.scheduled_date == today]
+    pending_visits = sorted(
+        [(c, v) for c, v in open_visits if v.scheduled_date <= today],
+        key=lambda x: x[1].scheduled_date
+    )
+    tomorrow_visits = sorted(
+        [(c, v) for c, v in open_visits if v.scheduled_date == tomorrow],
+        key=lambda x: x[1].scheduled_date
+    )
+    next_7_visits = sorted(
+        [(c, v) for c, v in open_visits if today <= v.scheduled_date <= in_7_days],
+        key=lambda x: x[1].scheduled_date
+    )
+    next_30_visits = sorted(
+        [(c, v) for c, v in open_visits if today <= v.scheduled_date <= in_30_days],
+        key=lambda x: x[1].scheduled_date
+    )
+    this_month_visits = [(c, v) for c, v in open_visits if month_start <= v.scheduled_date <= month_end]
+    upcoming_future_visits = [(c, v) for c, v in open_visits if v.scheduled_date > month_end]
+
+    renewals_30 = sorted(
+        [c for c in active_contracts if c.end_date and today <= c.end_date <= in_30_days],
+        key=lambda c: c.end_date
+    )
+
+    sites_all_completed = 0
+    for c in active_contracts:
+        vs = [v for v in (c.visits or []) if v.status != "cancelled"]
+        if vs and all(v.status == "completed" for v in vs):
+            sites_all_completed += 1
+
+    # Pending Visit Tracker rows
+    pending_rows = []
+    pending_site_ids = set()
+    pending_client_keys = set()
+    oldest_pending_days = 0
+    for idx, (c, v) in enumerate(pending_visits, 1):
+        days_pending = (today - v.scheduled_date).days
+        if days_pending > oldest_pending_days:
+            oldest_pending_days = days_pending
+        pending_site_ids.add(c.id)
+        pending_client_keys.add(c.customer_id or _client_name(c))
+        tech_names = ", ".join(t.name for t in v.assigned_technicians) or "Unassigned"
+        last_comp = max([vv.completed_date for vv in (c.visits or []) if vv.completed_date], default=None)
+        pending_rows.append({
+            "sr": idx,
+            "contract_id": c.id,
+            "client_name": _client_name(c),
+            "site_name": c.site_name or "—",
+            "area": c.area or "—",
+            "maps_url": _maps_url(c),
+            "visit_no": f"V{v.visit_number}",
+            "qtr": _quarter_label(v.scheduled_date),
+            "due_date": v.scheduled_date,
+            "actual_date": v.completed_date,
+            "visited_by": tech_names,
+            "remarks": v.notes or v.work_done or "—",
+            "days_pending": days_pending,
+            "status": "Overdue" if days_pending > 0 else "Due Today",
+            "amc_status": _amc_status_label(c),
+            "contact_no": _client_phone(c),
+            "last_visit_date": last_comp,
+        })
+
+    # Tomorrow's Visits rows
+    tomorrow_rows = []
+    for idx, (c, v) in enumerate(tomorrow_visits, 1):
+        tomorrow_rows.append({
+            "sr": idx,
+            "contract_id": c.id,
+            "client_name": _client_name(c),
+            "site_name": c.site_name or "—",
+            "visit_date": v.scheduled_date,
+            "qtr": _quarter_label(v.scheduled_date),
+            "engineer": ", ".join(t.name for t in v.assigned_technicians) or "Unassigned",
+            "contact_no": _client_phone(c),
+            "maps_url": _maps_url(c),
+            "amc_status": _amc_status_label(c),
+        })
+
+    # Next 7 Days & Next 30 Days rows
+    def _upcoming_rows(items):
+        rows = []
+        for idx, (c, v) in enumerate(items, 1):
+            rows.append({
+                "sr": idx,
+                "contract_id": c.id,
+                "client_name": _client_name(c),
+                "site_name": c.site_name or "—",
+                "visit_date": v.scheduled_date,
+                "qtr": _quarter_label(v.scheduled_date),
+                "days_remaining": (v.scheduled_date - today).days,
+            })
+        return rows
+
+    next_7_rows = _upcoming_rows(next_7_visits)
+    next_30_rows = _upcoming_rows(next_30_visits)
+
+    # AMC Renewal rows
+    renewal_rows = []
+    for idx, c in enumerate(renewals_30, 1):
+        days_rem = (c.end_date - today).days
+        renewal_rows.append({
+            "sr": idx,
+            "contract_id": c.id,
+            "client_name": _client_name(c),
+            "site_name": c.site_name or "—",
+            "start_date": c.start_date,
+            "end_date": c.end_date,
+            "days_remaining": days_rem,
+            "renewal_status": "Urgent (≤7d)" if days_rem <= 7 else "Due Soon",
+            "amc_status": _amc_status_label(c),
+            "contact_no": _client_phone(c),
+        })
+
+    # Visit Status Breakdown
+    in_contract_total = len(completed_visits) + len(overdue_visits) + len(this_month_visits) + len(upcoming_future_visits)
+    def _pct(n):
+        return round((n / in_contract_total) * 100, 1) if in_contract_total else 0.0
+
+    status_breakdown = [
+        {"status": "Completed", "count": len(completed_visits), "pct": _pct(len(completed_visits))},
+        {"status": "Overdue", "count": len(overdue_visits), "pct": _pct(len(overdue_visits))},
+        {"status": "Due This Month", "count": len(this_month_visits), "pct": _pct(len(this_month_visits))},
+        {"status": "Upcoming", "count": len(upcoming_future_visits), "pct": _pct(len(upcoming_future_visits))},
+        {"status": "N/A (Cancelled)", "count": len(cancelled_visits), "pct": None},
+    ]
+
+    # Charts data
+    # 1. Monthly Visits (next 12 months from current month)
+    monthly_labels = []
+    monthly_counts = []
+    cur_y, cur_m = today.year, today.month
+    for i in range(12):
+        m = (cur_m - 1 + i) % 12 + 1
+        y = cur_y + (cur_m - 1 + i) // 12
+        lbl = date(y, m, 1).strftime("%b-%Y")
+        cnt = sum(1 for _, v in all_visits if v.status != "cancelled" and v.scheduled_date and v.scheduled_date.year == y and v.scheduled_date.month == m)
+        monthly_labels.append(lbl)
+        monthly_counts.append(cnt)
+
+    # 2. Engineer Visits (completed)
+    eng_counts = {}
+    for _, v in completed_visits:
+        techs = v.assigned_technicians
+        if not techs:
+            eng_counts["Unassigned"] = eng_counts.get("Unassigned", 0) + 1
+        else:
+            for t in techs:
+                eng_counts[t.name] = eng_counts.get(t.name, 0) + 1
+    engineer_stats = sorted(eng_counts.items(), key=lambda x: x[1], reverse=True)
+
+    # 3. Quarter Distribution
+    qtr_counts = {"Q1": 0, "Q2": 0, "Q3": 0, "Q4": 0}
+    for _, v in all_visits:
+        if v.status != "cancelled" and v.scheduled_date:
+            q = _quarter_label(v.scheduled_date)
+            if q in qtr_counts:
+                qtr_counts[q] += 1
+
+    # 4. 30-Day Forecast buckets
+    forecast_buckets = [
+        ("Today–7 Days", sum(1 for _, v in open_visits if today <= v.scheduled_date <= today + timedelta(days=7))),
+        ("Days 8–14", sum(1 for _, v in open_visits if today + timedelta(days=8) <= v.scheduled_date <= today + timedelta(days=14))),
+        ("Days 15–21", sum(1 for _, v in open_visits if today + timedelta(days=15) <= v.scheduled_date <= today + timedelta(days=21))),
+        ("Days 22–30", sum(1 for _, v in open_visits if today + timedelta(days=22) <= v.scheduled_date <= today + timedelta(days=30))),
+    ]
+
+    # NSE AMC master sheet rows
+    nse_amc_rows = []
+    for c in sorted(all_contracts, key=lambda x: x.created_at or datetime.min, reverse=True):
+        total_days = max(0, (c.end_date - c.start_date).days) if (c.start_date and c.end_date) else None
+        days_rem = max(0, (c.end_date - today).days) if c.end_date else None
+        vs = sorted([v for v in (c.visits or []) if v.status != "cancelled"], key=lambda v: v.visit_number)
+        q_visits = []
+        for qi in range(4):
+            if qi < len(vs):
+                vv = vs[qi]
+                q_visits.append({
+                    "days_rem": max(0, (vv.scheduled_date - today).days) if vv.scheduled_date else None,
+                    "due_date": vv.scheduled_date,
+                    "visit_date": vv.completed_date,
+                    "visited_by": ", ".join(t.name for t in vv.assigned_technicians) or "—",
+                    "remarks": vv.notes or vv.work_done or "—",
+                })
+            else:
+                q_visits.append(None)
+        nse_amc_rows.append({
+            "contract_id": c.id,
+            "site_name": c.site_name or "—",
+            "client_name": _client_name(c),
+            "contact_no": _client_phone(c),
+            "location": c.area or c.site_address or "—",
+            "maps_url": _maps_url(c),
+            "start_date": c.start_date,
+            "end_date": c.end_date,
+            "contract_year": f"{c.start_date.year}-{str(c.end_date.year)[-2:]}" if (c.start_date and c.end_date) else "—",
+            "total_days": total_days,
+            "days_rem": days_rem,
+            "amc_status": _amc_status_label(c),
+            "free_paid": "Free" if c.free_amc else "Paid",
+            "payment_received": "Yes" if c.payment_status == "paid" else ("Free" if c.free_amc else (c.payment_status or "Pending").title()),
+            "remark": c.problem_description or "—",
+            "q_visits": q_visits,
+        })
+
+    active_tab = request.args.get("tab", "dashboard")
+
+    return render_template(
+        "admin/amc_module.html",
+        today=today,
+        active_tab=active_tab,
+        # Dashboard KPIs
+        total_amc_sites=total_amc_sites,
+        active_count=active_count,
+        expired_count=expired_count,
+        tomorrow_count=len(tomorrow_rows),
+        this_month_count=len(this_month_visits),
+        overdue_count=len(overdue_visits),
+        completed_count=len(completed_visits),
+        renewals_30_count=len(renewal_rows),
+        next_7_count=len(next_7_rows),
+        next_30_count=len(next_30_rows),
+        sites_all_completed=sites_all_completed,
+        status_breakdown=status_breakdown,
+        # Pending Visit Tracker
+        pending_rows=pending_rows,
+        due_today_count=len(due_today_visits),
+        oldest_pending_days=oldest_pending_days,
+        pending_sites_count=len(pending_site_ids),
+        pending_clients_count=len(pending_client_keys),
+        # Tab tables
+        tomorrow_rows=tomorrow_rows,
+        next_7_rows=next_7_rows,
+        next_30_rows=next_30_rows,
+        renewal_rows=renewal_rows,
+        # Charts
+        monthly_labels=monthly_labels,
+        monthly_counts=monthly_counts,
+        engineer_stats=engineer_stats,
+        qtr_counts=qtr_counts,
+        forecast_buckets=forecast_buckets,
+        nse_amc_rows=nse_amc_rows,
+    )
 
 
 # --------------------------------------------------------------------------- #

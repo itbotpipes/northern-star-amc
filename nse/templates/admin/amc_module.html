@@ -1,127 +1,305 @@
 {% extends "base_ops.html" %}
 {% from "_macros.html" import status_badge %}
-{% block title %}AMC Contracts — Ops{% endblock %}
+{% block title %}AMC Operations Control Panel — Ops{% endblock %}
 {% block content %}
-<section class="max-w-6xl mx-auto px-4 py-8">
+<section class="max-w-7xl mx-auto px-4 py-6">
 
   <div class="flex items-center gap-2 mb-1">
     <a href="{{ url_for('admin.dashboard') }}" class="text-xs text-ink-subtle hover:text-ink">Operations Console</a>
     <span class="text-ink-tertiary text-xs">/</span>
-    <span class="text-xs text-ink-muted">AMC Contracts</span>
+    <span class="text-xs text-ink-muted">AMC Operations Control Panel</span>
   </div>
 
-  <div class="flex items-center justify-between flex-wrap gap-3 mb-5">
-    <h1 class="text-xl font-extrabold text-navy-800">AMC Contracts</h1>
-    <a href="{{ url_for('sq.new_quotation') }}?stype=amc" class="btn btn-primary text-sm px-4 py-2">New AMC Quotation</a>
+  <!-- Header Banner -->
+  <div class="rounded-xl p-5 mb-5 text-white flex flex-wrap items-center justify-between gap-4"
+    style="background:linear-gradient(135deg,#1F3864 0%,#2E5395 100%);">
+    <div>
+      <h1 class="text-lg md:text-xl font-extrabold tracking-tight">NORTHERN STAR ENGINEERING — AMC OPERATIONS CONTROL
+        PANEL</h1>
+      <p class="text-xs text-blue-100 mt-1">Live Dashboard &nbsp;|&nbsp; Reference Date: {{ today.strftime('%A,
+        %d-%b-%Y') }} &nbsp;|&nbsp; Real-time Database</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <a href="{{ url_for('admin.contracts') }}"
+        class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 text-white transition">All
+        Contracts</a>
+      <a href="{{ url_for('sq.new_quotation') }}?stype=amc"
+        class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-navy-900 hover:bg-blue-50 transition">+ New
+        AMC Quotation</a>
+    </div>
   </div>
 
-  <!-- Sub-navigation (clean text tabs, no emojis) -->
-  <nav class="flex flex-wrap gap-0 border-b border-hairline mb-7">
-    {% set tabs = [
-      ('Contracts', url_for('admin.contracts')),
-      ('Quotations', url_for('sq.list_quotations')),
-      ('Renewals', url_for('admin.renewals')),
-      ('Site Surveys', url_for('admin.surveys')),
-      ('Complaints', url_for('admin.tickets')),
-      ('Day Plan', url_for('admin.day_plan')),
-      ('Calendar', url_for('admin.calendar')),
-      ('Insights', url_for('admin.insights')),
-      ('Analytics', url_for('admin.analytics')),
-      ('Financials', url_for('admin.financials')),
-      ('Broadcast', url_for('admin.broadcasts')),
-      ('Reminders', url_for('admin.reminders')),
-      ('Health Reports', url_for('admin.health_reports')),
-      ('Performance', url_for('admin.technician_performance')),
+  <!-- Sheet Tabs -->
+  <nav class="flex flex-wrap gap-1 border-b border-hairline mb-6">
+    {% set sheet_tabs = [
+      ('dashboard', 'Dashboard'),
+      ('pending', 'Pending Visit Tracker'),
+      ('tomorrow', "Tomorrow's Visits"),
+      ('next7', 'Next 7 Days'),
+      ('next30', 'Next 30 Days'),
+      ('renewal', 'AMC Renewal'),
+      ('charts', 'Charts'),
+      ('nse_amc', 'NSE AMC Sheet'),
     ] %}
-    {% for label, href in tabs %}
-    <a href="{{ href }}" class="px-4 py-2.5 text-sm text-ink-subtle hover:text-ink border-b-2 border-transparent hover:border-primary transition-colors whitespace-nowrap -mb-px">
-      {{ label }}{% if label == 'Quotations' and sq_action_count %}<span class="ml-1.5 inline-grid place-items-center min-w-[16px] h-[16px] px-1 rounded-full text-white text-[10px] font-bold" style="background:var(--amber)">{{ sq_action_count }}</span>{% endif %}{% if label == 'Reminders' and payment_reminder_count %}<span class="ml-1.5 inline-grid place-items-center min-w-[16px] h-[16px] px-1 rounded-full text-white text-[10px] font-bold bg-red-500">{{ payment_reminder_count }}</span>{% endif %}{% if label == 'Complaints' and open_ticket_count %}<span class="ml-1.5 inline-grid place-items-center min-w-[16px] h-[16px] px-1 rounded-full text-white text-[10px] font-bold bg-red-500">{{ open_ticket_count }}</span>{% endif %}{% if label == 'Renewals' and renewal_reminder_count %}<span class="ml-1.5 inline-grid place-items-center min-w-[16px] h-[16px] px-1 rounded-full text-white text-[10px] font-bold bg-red-500">{{ renewal_reminder_count }}</span>{% endif %}
+    {% for key, label in sheet_tabs %}
+    <a href="{{ url_for('admin.amc_module', tab=key) }}"
+       class="px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap -mb-px {{ 'border-primary text-primary bg-blue-50/50' if active_tab == key else 'border-transparent text-ink-subtle hover:text-ink hover:border-slate-300' }}">
+      {{ label }}
+      {% if key == 'pending' and pending_rows|length > 0 %}
+      <span class="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-red-600 text-white">{{ pending_rows|length }}</span>
+      {% elif key == 'tomorrow' and tomorrow_count > 0 %}
+      <span class="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white">{{ tomorrow_count }}</span>
+      {% elif key == 'renewal' and renewals_30_count > 0 %}
+      <span class="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-600 text-white">{{ renewals_30_count }}</span>
+      {% endif %}
     </a>
     {% endfor %}
   </nav>
 
-  <!-- KPI strip -->
-  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
-    <div class="card p-4">
-      <div class="text-2xl font-extrabold text-green-600">{{ active_count }}</div>
-      <div class="text-xs text-ink-subtle mt-1 uppercase tracking-wide">Active</div>
+  {% if active_tab == 'dashboard' %}
+  <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 mb-6">
+    <div class="card overflow-hidden"><div class="px-2.5 py-1.5 text-[10px] font-bold text-white uppercase" style="background:#2E5395;">Total AMC Sites</div><div class="p-3 text-center text-2xl font-extrabold text-navy-900">{{ total_amc_sites }}</div></div>
+    <div class="card overflow-hidden"><div class="px-2.5 py-1.5 text-[10px] font-bold text-white uppercase" style="background:#1F8A4C;">Active AMC</div><div class="p-3 text-center text-2xl font-extrabold text-green-700">{{ active_count }}</div></div>
+    <div class="card overflow-hidden"><div class="px-2.5 py-1.5 text-[10px] font-bold text-white uppercase" style="background:#C00000;">Expired AMC</div><div class="p-3 text-center text-2xl font-extrabold text-red-700">{{ expired_count }}</div></div>
+    <div class="card overflow-hidden"><div class="px-2.5 py-1.5 text-[10px] font-bold text-white uppercase" style="background:#D98C00;">Tomorrow's Visits</div><div class="p-3 text-center text-2xl font-extrabold text-amber-600">{{ tomorrow_count }}</div></div>
+    <div class="card overflow-hidden"><div class="px-2.5 py-1.5 text-[10px] font-bold text-white uppercase" style="background:#2E5395;">Visits This Month</div><div class="p-3 text-center text-2xl font-extrabold text-navy-900">{{ this_month_count }}</div></div>
+    <div class="card overflow-hidden"><div class="px-2.5 py-1.5 text-[10px] font-bold text-white uppercase" style="background:#C00000;">Overdue Visits</div><div class="p-3 text-center text-2xl font-extrabold text-red-700">{{ overdue_count }}</div></div>
+    <div class="card overflow-hidden"><div class="px-2.5 py-1.5 text-[10px] font-bold text-white uppercase" style="background:#1F8A4C;">Completed Visits</div><div class="p-3 text-center text-2xl font-extrabold text-green-700">{{ completed_count }}</div></div>
+    <div class="card overflow-hidden"><div class="px-2.5 py-1.5 text-[10px] font-bold text-white uppercase" style="background:#D98C00;">Renewals (30 Days)</div><div class="p-3 text-center text-2xl font-extrabold text-amber-600">{{ renewals_30_count }}</div></div>
+  </div>
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="card overflow-hidden">
+      <div class="px-4 py-2.5 text-xs font-bold text-white uppercase" style="background:#2E5395;">Today's Operational Summary</div>
+      <table class="w-full text-sm"><tbody class="divide-y divide-hairline">
+        <tr class="bg-slate-50/70"><td class="px-4 py-2.5 font-medium">Total Active AMC Sites</td><td class="px-4 py-2.5 text-right font-bold">{{ active_count }}</td></tr>
+        <tr><td class="px-4 py-2.5 font-medium">Visits Due Tomorrow</td><td class="px-4 py-2.5 text-right font-bold">{{ tomorrow_count }}</td></tr>
+        <tr class="bg-slate-50/70"><td class="px-4 py-2.5 font-medium">Total Overdue Visits</td><td class="px-4 py-2.5 text-right font-bold text-red-600">{{ overdue_count }}</td></tr>
+        <tr><td class="px-4 py-2.5 font-medium">Total Completed Visits</td><td class="px-4 py-2.5 text-right font-bold text-green-700">{{ completed_count }}</td></tr>
+        <tr class="bg-slate-50/70"><td class="px-4 py-2.5 font-medium">Visits Due This Month</td><td class="px-4 py-2.5 text-right font-bold">{{ this_month_count }}</td></tr>
+        <tr><td class="px-4 py-2.5 font-medium">Upcoming Visits (Next 7 Days)</td><td class="px-4 py-2.5 text-right font-bold">{{ next_7_count }}</td></tr>
+        <tr class="bg-slate-50/70"><td class="px-4 py-2.5 font-medium">Upcoming Visits (Next 30 Days)</td><td class="px-4 py-2.5 text-right font-bold">{{ next_30_count }}</td></tr>
+        <tr><td class="px-4 py-2.5 font-medium">AMC Renewals Due (Next 30 Days)</td><td class="px-4 py-2.5 text-right font-bold text-amber-600">{{ renewals_30_count }}</td></tr>
+        <tr class="bg-slate-50/70"><td class="px-4 py-2.5 font-medium">Expired AMC Contracts</td><td class="px-4 py-2.5 text-right font-bold text-red-600">{{ expired_count }}</td></tr>
+        <tr><td class="px-4 py-2.5 font-medium">Sites With All Visits Completed</td><td class="px-4 py-2.5 text-right font-bold text-green-700">{{ sites_all_completed }}</td></tr>
+      </tbody></table>
     </div>
-    <div class="card p-4">
-      <div class="text-2xl font-extrabold" style="color:var(--amber)">{{ pending_count }}</div>
-      <div class="text-xs text-ink-subtle mt-1 uppercase tracking-wide">Pending</div>
-    </div>
-    <div class="card p-4">
-      <div class="text-2xl font-extrabold text-navy-800">{{ upcoming|length }}</div>
-      <div class="text-xs text-ink-subtle mt-1 uppercase tracking-wide">Upcoming visits</div>
-    </div>
-    <div class="card p-4">
-      <div class="text-2xl font-extrabold text-slate-400">{{ expired_count }}</div>
-      <div class="text-xs text-ink-subtle mt-1 uppercase tracking-wide">Expired / closed</div>
+    <div class="card overflow-hidden">
+      <div class="px-4 py-2.5 text-xs font-bold text-white uppercase" style="background:#2E5395;">Visit Status Breakdown</div>
+      <table class="w-full text-sm">
+        <thead><tr class="text-white text-xs uppercase" style="background:#44546A;"><th class="px-4 py-2.5 text-left">Status</th><th class="px-4 py-2.5 text-right">Count</th><th class="px-4 py-2.5 text-right">% of In-Contract Visits</th></tr></thead>
+        <tbody class="divide-y divide-hairline">
+          {% for row in status_breakdown %}
+          <tr class="{{ 'bg-slate-50/70' if loop.index is odd else '' }}"><td class="px-4 py-2.5 font-medium">{{ row.status }}</td><td class="px-4 py-2.5 text-right font-bold">{{ row.count }}</td><td class="px-4 py-2.5 text-right text-ink-muted">{{ (row.pct|string + '%') if row.pct is not none else '—' }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
   </div>
 
-  <div class="grid lg:grid-cols-2 gap-6">
-    <!-- Upcoming visits -->
-    <div>
-      <div class="flex items-center justify-between mb-3">
-        <h2 class="text-xs font-semibold text-ink-subtle uppercase tracking-widest">Upcoming Visits</h2>
-        <a href="{{ url_for('admin.calendar') }}" class="text-xs text-primary hover:underline">Full calendar</a>
-      </div>
-      {% if upcoming %}
-      <div class="space-y-2">
-        {% for v in upcoming %}
-        <a href="{{ url_for('admin.client_portfolio', user_id=v.contract.customer_id) if v.contract.customer_id else url_for('admin.contract', contract_id=v.contract_id) }}"
-           class="flex justify-between items-center bg-white rounded-lg border border-slate-200 p-3 hover:border-primary transition">
-          <div>
-            <span class="font-medium text-navy-800 text-sm">{{ v.contract.reference }}</span>
-            <span class="text-sm text-slate-500"> · {{ v.label }}</span>
-            <div class="text-xs text-slate-400 mt-0.5">{{ v.contract.site_name or v.contract.applicant_name or '' }}</div>
-          </div>
-          <div class="text-right text-sm flex-shrink-0">
-            <div class="text-slate-700 font-medium">{{ v.scheduled_date|datefmt }}</div>
-            {% if v.technician %}<div class="text-xs text-slate-400">{{ v.technician.name }}</div>{% endif %}
-          </div>
-        </a>
-        {% endfor %}
-      </div>
-      {% else %}
-      <p class="text-slate-500 text-sm">No upcoming visits scheduled.</p>
-      {% endif %}
-    </div>
-
-    <!-- Pending applications -->
-    <div>
-      <div class="flex items-center justify-between mb-3">
-        <h2 class="text-xs font-semibold text-ink-subtle uppercase tracking-widest">Pending Applications</h2>
-        <a href="{{ url_for('admin.contracts', status='pending') }}" class="text-xs text-primary hover:underline">All</a>
-      </div>
-      {% if pending_apps %}
-      <div class="space-y-2">
-        {% for c in pending_apps %}
-        {% set cq = c.amc_quote %}
-        <a href="{{ url_for('admin.contract', contract_id=c.id) }}" class="block priority-card {{ 'p-low' if c.can_activate else 'p-medium' }} p-4">
-          <div class="flex justify-between">
-            <span class="font-semibold text-navy-800 text-sm">{{ c.reference }}</span>
-            <span class="text-xs text-ink-subtle">{{ c.created_at|datefmt }}</span>
-          </div>
-          <div class="text-sm text-ink-muted mt-0.5">{{ c.applicant_name }} · {{ c.applicant_phone }}{% if c.area %} · {{ c.area }}{% endif %}</div>
-          <div class="flex items-center justify-between mt-2">
-            <span class="text-xs text-ink-subtle">{{ c.plan.name if c.plan else 'Custom' }}</span>
-            <span class="text-xs font-bold" style="color:var(--amber)">{{ c.price|rupees }}</span>
-          </div>
-          {% if cq %}
-          <div class="mt-2 text-xs font-medium {% if c.can_activate %}text-green-700{% else %}text-amber-700{% endif %}">
-            {% if c.can_activate %}Quote accepted — ready to activate{% else %}Awaiting client approval · {{ cq.reference }}{% endif %}
-          </div>
-          {% endif %}
-        </a>
-        {% endfor %}
-      </div>
-      {% else %}
-      <p class="text-slate-500 text-sm">No pending applications.</p>
-      {% endif %}
+  {% elif active_tab == 'pending' %}
+  <div class="card overflow-hidden">
+    <div class="px-4 py-2.5 text-xs font-bold text-white uppercase" style="background:#2E5395;">All Pending / Overdue Visits — Sorted by Oldest Due Date First</div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs">
+        <thead><tr class="text-white uppercase" style="background:#44546A;"><th class="px-3 py-2 text-left">Sr.</th><th class="px-3 py-2 text-left">Client Name</th><th class="px-3 py-2 text-left">Site Name</th><th class="px-3 py-2 text-left">Area / Maps</th><th class="px-3 py-2 text-left">Visit No.</th><th class="px-3 py-2 text-left">QTR</th><th class="px-3 py-2 text-left">Due Date</th><th class="px-3 py-2 text-left">Visited By</th><th class="px-3 py-2 text-right">Days Pending</th><th class="px-3 py-2 text-left">Status</th><th class="px-3 py-2 text-left">Contact No.</th></tr></thead>
+        <tbody class="divide-y divide-hairline">
+          {% for r in pending_rows %}
+          <tr class="{{ 'bg-slate-50/70' if loop.index is even else '' }}"><td class="px-3 py-2">{{ r.sr }}</td><td class="px-3 py-2 font-semibold">{{ r.client_name }}</td><td class="px-3 py-2"><a href="{{ url_for('admin.contract', contract_id=r.contract_id) }}" class="text-primary hover:underline">{{ r.site_name }}</a></td><td class="px-3 py-2">{{ r.area }}</td><td class="px-3 py-2">{{ r.visit_no }}</td><td class="px-3 py-2">{{ r.qtr }}</td><td class="px-3 py-2">{{ r.due_date.strftime('%d-%b-%Y') }}</td><td class="px-3 py-2">{{ r.visited_by }}</td><td class="px-3 py-2 text-right font-bold text-red-600">{{ r.days_pending }}</td><td class="px-3 py-2">{{ r.status }}</td><td class="px-3 py-2">{{ r.contact_no }}</td></tr>
+          {% else %}<tr><td colspan="11" class="px-4 py-8 text-center text-ink-subtle">No pending or overdue visits.</td></tr>{% endfor %}
+        </tbody>
+      </table>
     </div>
   </div>
 
+  {% elif active_tab == 'tomorrow' %}
+  <div class="card overflow-hidden">
+    <div class="px-4 py-2.5 text-xs font-bold text-white uppercase" style="background:#1F3864;">Tomorrow's AMC Visits</div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead><tr class="text-white text-xs uppercase" style="background:#44546A;"><th class="px-4 py-2.5 text-left">#</th><th class="px-4 py-2.5 text-left">Client Name</th><th class="px-4 py-2.5 text-left">Site Name</th><th class="px-4 py-2.5 text-left">Visit Date</th><th class="px-4 py-2.5 text-left">Quarter</th><th class="px-4 py-2.5 text-left">Engineer</th><th class="px-4 py-2.5 text-left">Contact No</th><th class="px-4 py-2.5 text-left">AMC Status</th></tr></thead>
+        <tbody class="divide-y divide-hairline">
+          {% for r in tomorrow_rows %}
+          <tr><td class="px-4 py-2.5">{{ r.sr }}</td><td class="px-4 py-2.5 font-semibold">{{ r.client_name }}</td><td class="px-4 py-2.5"><a href="{{ url_for('admin.contract', contract_id=r.contract_id) }}" class="text-primary hover:underline">{{ r.site_name }}</a></td><td class="px-4 py-2.5">{{ r.visit_date.strftime('%d-%b-%Y') }}</td><td class="px-4 py-2.5">{{ r.qtr }}</td><td class="px-4 py-2.5">{{ r.engineer }}</td><td class="px-4 py-2.5">{{ r.contact_no }}</td><td class="px-4 py-2.5">{{ r.amc_status }}</td></tr>
+          {% else %}<tr><td colspan="8" class="px-4 py-8 text-center text-ink-subtle">No visits scheduled for tomorrow.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% elif active_tab == 'next7' %}
+  <div class="card overflow-hidden">
+    <div class="px-4 py-2.5 text-xs font-bold text-white uppercase" style="background:#1F3864;">Upcoming Visits — Next 7 Days</div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead><tr class="text-white text-xs uppercase" style="background:#44546A;"><th class="px-4 py-2.5 text-left">#</th><th class="px-4 py-2.5 text-left">Client Name</th><th class="px-4 py-2.5 text-left">Site Name</th><th class="px-4 py-2.5 text-left">Visit Date</th><th class="px-4 py-2.5 text-left">Quarter</th><th class="px-4 py-2.5 text-right">Days Remaining</th></tr></thead>
+        <tbody class="divide-y divide-hairline">
+          {% for r in next_7_rows %}
+          <tr><td class="px-4 py-2.5">{{ r.sr }}</td><td class="px-4 py-2.5 font-semibold">{{ r.client_name }}</td><td class="px-4 py-2.5"><a href="{{ url_for('admin.contract', contract_id=r.contract_id) }}" class="text-primary hover:underline">{{ r.site_name }}</a></td><td class="px-4 py-2.5">{{ r.visit_date.strftime('%d-%b-%Y') }}</td><td class="px-4 py-2.5">{{ r.qtr }}</td><td class="px-4 py-2.5 text-right font-bold">{{ r.days_remaining }}</td></tr>
+          {% else %}<tr><td colspan="6" class="px-4 py-8 text-center text-ink-subtle">No visits scheduled in the next 7 days.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% elif active_tab == 'next30' %}
+  <div class="card overflow-hidden">
+    <div class="px-4 py-2.5 text-xs font-bold text-white uppercase" style="background:#1F3864;">Upcoming Visits — Next 30 Days</div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead><tr class="text-white text-xs uppercase" style="background:#44546A;"><th class="px-4 py-2.5 text-left">#</th><th class="px-4 py-2.5 text-left">Client Name</th><th class="px-4 py-2.5 text-left">Site Name</th><th class="px-4 py-2.5 text-left">Visit Date</th><th class="px-4 py-2.5 text-left">Quarter</th><th class="px-4 py-2.5 text-right">Days Remaining</th></tr></thead>
+        <tbody class="divide-y divide-hairline">
+          {% for r in next_30_rows %}
+          <tr><td class="px-4 py-2.5">{{ r.sr }}</td><td class="px-4 py-2.5 font-semibold">{{ r.client_name }}</td><td class="px-4 py-2.5"><a href="{{ url_for('admin.contract', contract_id=r.contract_id) }}" class="text-primary hover:underline">{{ r.site_name }}</a></td><td class="px-4 py-2.5">{{ r.visit_date.strftime('%d-%b-%Y') }}</td><td class="px-4 py-2.5">{{ r.qtr }}</td><td class="px-4 py-2.5 text-right font-bold">{{ r.days_remaining }}</td></tr>
+          {% else %}<tr><td colspan="6" class="px-4 py-8 text-center text-ink-subtle">No visits scheduled in the next 30 days.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% elif active_tab == 'renewal' %}
+  <div class="card overflow-hidden">
+    <div class="px-4 py-2.5 text-xs font-bold text-white uppercase" style="background:#D98C00;">AMC Renewal Tracker — Expiring Within 30 Days</div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead><tr class="text-white text-xs uppercase" style="background:#44546A;"><th class="px-4 py-2.5 text-left">#</th><th class="px-4 py-2.5 text-left">Client Name</th><th class="px-4 py-2.5 text-left">Site Name</th><th class="px-4 py-2.5 text-left">AMC Start Date</th><th class="px-4 py-2.5 text-left">AMC End Date</th><th class="px-4 py-2.5 text-right">Days Remaining</th><th class="px-4 py-2.5 text-left">Renewal Status</th><th class="px-4 py-2.5 text-left">Contact No</th></tr></thead>
+        <tbody class="divide-y divide-hairline">
+          {% for r in renewal_rows %}
+          <tr><td class="px-4 py-2.5">{{ r.sr }}</td><td class="px-4 py-2.5 font-semibold">{{ r.client_name }}</td><td class="px-4 py-2.5"><a href="{{ url_for('admin.contract', contract_id=r.contract_id) }}" class="text-primary hover:underline">{{ r.site_name }}</a></td><td class="px-4 py-2.5">{{ r.start_date.strftime('%d-%b-%Y') if r.start_date else '—' }}</td><td class="px-4 py-2.5">{{ r.end_date.strftime('%d-%b-%Y') if r.end_date else '—' }}</td><td class="px-4 py-2.5 text-right font-bold">{{ r.days_remaining }}</td><td class="px-4 py-2.5">{{ r.renewal_status }}</td><td class="px-4 py-2.5">{{ r.contact_no }}</td></tr>
+          {% else %}<tr><td colspan="8" class="px-4 py-8 text-center text-ink-subtle">No AMC contracts expiring within 30 days.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% elif active_tab == 'charts' %}
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+    <div class="card p-4 lg:col-span-2"><h3 class="text-xs font-bold uppercase text-navy-900 mb-3">Monthly Visits (Next 12 Months)</h3><canvas id="monthlyVisitsChart" height="120"></canvas></div>
+    <div class="card p-4"><h3 class="text-xs font-bold uppercase text-navy-900 mb-3">Active vs Expired AMC</h3><canvas id="amcStatusChart" height="180"></canvas></div>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    new Chart(document.getElementById('monthlyVisitsChart'), { type: 'bar', data: { labels: {{ monthly_labels|tojson }}, datasets: [{ label: 'Visits Due', data: {{ monthly_counts|tojson }}, backgroundColor: '#2E5395' }] }, options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } } });
+    new Chart(document.getElementById('amcStatusChart'), { type: 'doughnut', data: { labels: ['Active', 'Inactive / Expired'], datasets: [{ data: [{{ active_count }}, {{ expired_count }}], backgroundColor: ['#1F8A4C', '#C00000'] }] } });
+  </script>
+
+  {% elif active_tab == 'nse_amc' %}
+  <!-- ==================== NSE AMC SHEET ==================== -->
+  <div class="card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs whitespace-nowrap border-collapse">
+        <thead>
+          <tr>
+            <th colspan="15" class="px-3 py-2 text-left text-navy-900 font-extrabold uppercase border border-slate-300"
+              style="background:#FFFF00;">NORTHERN STAR ENGINEERING AMC</th>
+            <th colspan="6" class="px-3 py-2 text-center text-navy-900 font-extrabold uppercase border border-slate-300"
+              style="background:#F4B083;">QTR 1</th>
+            <th colspan="5" class="px-3 py-2 text-center text-navy-900 font-extrabold uppercase border border-slate-300"
+              style="background:#F4B083;">QTR 2</th>
+            <th colspan="5" class="px-3 py-2 text-center text-navy-900 font-extrabold uppercase border border-slate-300"
+              style="background:#F4B083;">QTR 3</th>
+            <th colspan="5" class="px-3 py-2 text-center text-navy-900 font-extrabold uppercase border border-slate-300"
+              style="background:#F4B083;">QTR 4</th>
+          </tr>
+          <tr class="text-navy-900 font-bold uppercase">
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">SITE NAME</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">CLIENT NAME</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">CONTACT NO</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">SITE LOCATION</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">AMC START DATE</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">AMC END DATE</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">CONTRACT YEAR</th>
+            <th class="px-3 py-2 text-right border border-slate-300" style="background:#9CC2E5;">NO. OF DAY'S</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">TODAY'S DATE</th>
+            <th class="px-3 py-2 text-right border border-slate-300" style="background:#9CC2E5;">DAY'S REMAINING</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">AMC STATUS</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">FREE / PAID AMC</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">PAYMENT RECEIVED</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">NOTARY STATUS</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">REMARK</th>
+            <!-- QTR 1 -->
+            <th class="px-3 py-2 text-right border border-slate-300" style="background:#32EA44;">DAY'S REMAINING</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#32EA44;">DUE DATE</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">VISIT DATE</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">VISITED BY NAME</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">REMARKS</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">QUOTATION DETAILS</th>
+            <!-- QTR 2 -->
+            <th class="px-3 py-2 text-right border border-slate-300" style="background:#32EA44;">DAY'S REMAINING</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#32EA44;">DUE DATE</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">VISIT DATE</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">VISITED BY NAME</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">REMARKS</th>
+            <!-- QTR 3 -->
+            <th class="px-3 py-2 text-right border border-slate-300" style="background:#32EA44;">DAY'S REMAINING</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#32EA44;">DUE DATE</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">VISIT DATE</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">VISITED BY NAME</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">REMARKS</th>
+            <!-- QTR 4 -->
+            <th class="px-3 py-2 text-right border border-slate-300" style="background:#32EA44;">DAY'S REMAINING</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#32EA44;">DUE DATE</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">VISIT DATE</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">VISITED BY NAME</th>
+            <th class="px-3 py-2 text-left border border-slate-300" style="background:#9CC2E5;">REMARKS</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-hairline">
+          {% for r in nse_amc_rows %}
+          <tr class="{{ 'bg-slate-50/70' if loop.index is even else '' }} hover:bg-blue-50/40">
+            <td class="px-3 py-2 font-semibold border border-slate-200"><a
+                href="{{ url_for('admin.contract', contract_id=r.contract_id) }}"
+                class="text-primary hover:underline">{{ r.site_name }}</a></td>
+            <td class="px-3 py-2 border border-slate-200">{{ r.client_name }}</td>
+            <td class="px-3 py-2 border border-slate-200">{{ r.contact_no }}</td>
+            <td class="px-3 py-2 border border-slate-200 max-w-[180px] truncate">{{ r.location }}{% if r.maps_url %} <a
+                href="{{ r.maps_url }}" target="_blank" class="text-primary underline">Map</a>{% endif %}</td>
+            <td class="px-3 py-2 border border-slate-200">{{ r.start_date.strftime('%d/%m/%Y') if r.start_date else '—'
+              }}</td>
+            <td class="px-3 py-2 border border-slate-200">{{ r.end_date.strftime('%d/%m/%Y') if r.end_date else '—' }}
+            </td>
+            <td class="px-3 py-2 border border-slate-200">{{ r.contract_year }}</td>
+            <td class="px-3 py-2 text-right border border-slate-200">{{ r.total_days if r.total_days is not none else
+              '—' }}</td>
+            <td class="px-3 py-2 border border-slate-200">{{ today.strftime('%d/%m/%Y') }}</td>
+            <td
+              class="px-3 py-2 text-right font-bold border border-slate-200 {{ 'text-red-600' if r.days_rem is not none and r.days_rem < 0 else '' }}">
+              {{ r.days_rem if r.days_rem is not none else '—' }}</td>
+            <td class="px-3 py-2 border border-slate-200">{{ r.amc_status }}</td>
+            <td class="px-3 py-2 border border-slate-200">{{ r.free_paid }}</td>
+            <td class="px-3 py-2 border border-slate-200">{{ r.payment_received }}</td>
+            <td class="px-3 py-2 border border-slate-200">—</td>
+            <td class="px-3 py-2 border border-slate-200 max-w-[180px] truncate">{{ r.remark }}</td>
+            {% for qv in r.q_visits %}
+            {% if qv %}
+            <td class="px-3 py-2 text-right border border-slate-200">{{ qv.days_rem if qv.days_rem is not none else '—'
+              }}</td>
+            <td class="px-3 py-2 border border-slate-200">{{ qv.due_date.strftime('%d/%m/%Y') if qv.due_date else '—' }}
+            </td>
+            <td class="px-3 py-2 border border-slate-200">{{ qv.visit_date.strftime('%d/%m/%Y') if qv.visit_date else
+              '—' }}</td>
+            <td class="px-3 py-2 border border-slate-200">{{ qv.visited_by }}</td>
+            <td class="px-3 py-2 border border-slate-200 max-w-[160px] truncate">{{ qv.remarks }}</td>
+            {% else %}
+            <td class="px-3 py-2 border border-slate-200">—</td>
+            <td class="px-3 py-2 border border-slate-200">—</td>
+            <td class="px-3 py-2 border border-slate-200">—</td>
+            <td class="px-3 py-2 border border-slate-200">—</td>
+            <td class="px-3 py-2 border border-slate-200">—</td>
+            {% endif %}
+            {% if loop.first %}
+            <td class="px-3 py-2 border border-slate-200">—</td>
+            {% endif %}
+            {% endfor %}
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="36" class="px-4 py-8 text-center text-ink-subtle">No AMC contracts found.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
 </section>
 {% endblock %}
