@@ -2,9 +2,18 @@
 {% from "_macros.html" import status_badge %}
 {% block title %}Contracts — Ops Console{% endblock %}
 {% block content %}
-<section class="max-w-6xl mx-auto px-4 py-10">
+<section class="max-w-7xl mx-auto px-4 py-10">
   <a href="{{ url_for('admin.dashboard') }}" class="text-sm text-slate-500 hover:text-navy-700">← Ops Console</a>
-  <h1 class="text-2xl font-extrabold text-navy-800 mt-2">Contracts</h1>
+  <div class="flex flex-wrap items-center justify-between gap-3 mt-2">
+    <h1 class="text-2xl font-extrabold text-navy-800">Contracts</h1>
+    {# ERP Sync paused for now
+    {% if current_user.is_manager %}
+    <form method="post" action="{{ url_for('admin.erp_sync_projects') }}">
+      <button type="submit" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white">Sync ERP Projects</button>
+    </form>
+    {% endif %}
+    #}
+  </div>
 
   <div class="flex gap-2 mt-4 text-sm">
     {% for s in ['', 'pending', 'active', 'expired', 'cancelled'] %}
@@ -16,19 +25,46 @@
   </div>
 
   <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto mt-4">
-    <table class="w-full text-sm min-w-[640px]">
-      <thead class="bg-slate-50 text-slate-500 text-left text-xs uppercase">
-        <tr><th class="px-4 py-2">Ref</th><th class="px-4 py-2">Customer</th><th class="px-4 py-2">Plan</th><th class="px-4 py-2">Price</th><th class="px-4 py-2">Visits</th><th class="px-4 py-2">Status</th></tr>
+    <table class="w-full text-xs min-w-[900px]">
+      <thead class="bg-slate-50 text-slate-500 text-left uppercase">
+        <tr>
+          <th class="px-3 py-2.5">Ref</th>
+          <th class="px-3 py-2.5">Project / Site Name</th>
+          <th class="px-3 py-2.5">Supervisor / Customer</th>
+          <th class="px-3 py-2.5">Phone / Email</th>
+          <th class="px-3 py-2.5">City / Address</th>
+          <th class="px-3 py-2.5">Plan / Price</th>
+          <th class="px-3 py-2.5">Visits</th>
+          <th class="px-3 py-2.5">Status</th>
+        </tr>
       </thead>
       <tbody>
       {% for c in contracts %}
         <tr class="border-t border-slate-100 hover:bg-slate-50 cursor-pointer" onclick="location.href='{{ url_for('admin.contract', contract_id=c.id) }}'">
-          <td class="px-4 py-2 font-medium text-navy-800">{{ c.reference }}</td>
-          <td class="px-4 py-2">{{ c.applicant_name or (c.customer.name if c.customer) }}<div class="text-xs text-slate-400">{{ c.applicant_phone }}</div></td>
-          <td class="px-4 py-2 text-slate-600">{{ c.plan.name if c.plan else 'Custom' }}</td>
-          <td class="px-4 py-2">{{ c.price|rupees }}</td>
-          <td class="px-4 py-2">{{ c.completed_visits }}/{{ c.total_visits }}</td>
-          <td class="px-4 py-2">
+          <td class="px-3 py-2.5 font-mono font-bold text-navy-800 whitespace-nowrap">
+            {{ c.reference }}
+            {% if c.erp_id %}
+            <span class="block text-[10px] font-sans font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded mt-0.5 w-fit">ERP #{{ c.erp_id }}</span>
+            {% endif %}
+          </td>
+          <td class="px-3 py-2.5 font-semibold text-navy-900 max-w-[200px] truncate">{{ c.site_name or '—' }}</td>
+          <td class="px-3 py-2.5">{{ c.applicant_name or (c.customer.name if c.customer else '—') }}</td>
+          <td class="px-3 py-2.5 font-mono whitespace-nowrap">
+            <div>{{ c.applicant_phone or (c.customer.phone if c.customer else '—') }}</div>
+            {% if c.applicant_email %}<div class="text-[11px] text-slate-400 font-sans">{{ c.applicant_email }}</div>{% endif %}
+          </td>
+          <td class="px-3 py-2.5 max-w-[240px]">
+            <div class="truncate text-slate-700">{{ c.site_address or c.area or '—' }}</div>
+            {% if c.latitude and c.longitude %}
+            <a href="https://www.google.com/maps?q={{ c.latitude }},{{ c.longitude }}" target="_blank" onclick="event.stopPropagation();" class="text-[11px] text-primary underline">Open Map</a>
+            {% endif %}
+          </td>
+          <td class="px-3 py-2.5 text-slate-600 whitespace-nowrap">
+            <div>{{ c.plan.name if c.plan else ('ERP Project' if c.project_type == 'existing' else 'Custom') }}</div>
+            <div class="text-[11px] text-slate-400">{{ c.price|rupees if c.price else '—' }}</div>
+          </td>
+          <td class="px-3 py-2.5 whitespace-nowrap">{{ c.completed_visits }}/{{ c.total_visits }}</td>
+          <td class="px-3 py-2.5 whitespace-nowrap">
             {{ status_badge(c.status) }}
             {% if c.post_visit_payment_info.is_overdue %}
             <div class="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded mt-1 inline-block">Payment Overdue (45d+)</div>
@@ -39,7 +75,7 @@
           </td>
         </tr>
       {% else %}
-        <tr><td colspan="6" class="px-4 py-6 text-center text-slate-500">No contracts found.</td></tr>
+        <tr><td colspan="8" class="px-4 py-6 text-center text-slate-500">No contracts found.</td></tr>
       {% endfor %}
       </tbody>
     </table>

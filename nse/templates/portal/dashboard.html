@@ -63,6 +63,12 @@
       <a href="{{ url_for('public.enquiry') }}"
         class="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-hover transition shadow-sm">+
         New Enquiry</a>
+      {% if pending_visit_review %}
+      <button type="button" onclick="var m=document.getElementById('nseReviewModal');if(m)m.style.display='flex';"
+        class="px-3 py-2 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white transition shadow-xs cursor-pointer whitespace-nowrap">
+        ★ Rate {{ pending_visit_review.reference }}
+      </button>
+      {% endif %}
       {% if has_refills %}<a href="{{ url_for('public.refill') }}"
         class="bg-surface-2 text-ink px-4 py-2 rounded-lg text-sm font-medium border border-hairline hover:border-primary transition">Book
         refill</a>{% endif %}
@@ -113,7 +119,8 @@
   </div>
   {% endif %}
 
-  <!-- Referral Reward Note (Visible on every customer dashboard) -->
+  {% if contracts or inquiries or requests or scheduled_inspections or inspections_waiting_for_quote or refills or all_customer_quotes %}
+  <!-- Referral Reward Note (Visible only after a customer has made an enquiry, inspection, AMC, or request) -->
   <div class="mt-5 bg-gradient-to-r from-indigo-50 via-blue-50 to-sky-50 border border-indigo-200 rounded-2xl p-4 flex items-center justify-between flex-wrap gap-3 shadow-2xs">
     <div class="flex items-center gap-3">
       <div class="w-9 h-9 rounded-xl bg-primary text-white grid place-items-center shrink-0 font-bold text-base shadow-xs">🎁</div>
@@ -138,6 +145,45 @@
     </a>
     {% endif %}
   </div>
+  {% endif %}
+
+  {# 3. Standard pending quotations waiting for initial response (shown above Ongoing Enquiries) #}
+  {% if pending_quotes %}
+  <div class="mt-6 bg-slate-50 border border-slate-300 rounded-xl p-4 shadow-sm">
+    <div class="flex items-start gap-3">
+      <div class="w-9 h-9 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center flex-shrink-0 mt-0.5">
+        <svg class="w-5 h-5 text-blue-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+          stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <path d="M14 2v6h6M9 12h6M9 16h4" />
+        </svg>
+      </div>
+      <div class="flex-1">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <h3 class="font-bold text-navy-900 text-base">
+            {% if pending_quotes|length == 1 %}1 quotation is waiting for your response{% else %}{{
+            pending_quotes|length }} quotations are waiting for your response{% endif %}
+          </h3>
+          <span
+            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-200">
+            Action Required
+          </span>
+        </div>
+        <p class="text-sm text-slate-600 mt-0.5">Review, accept, negotiate, or decline your quotation.</p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          {% for q in pending_quotes %}
+          <a href="{{ url_for('portal.service_quotation', sq_id=q.id) }}"
+            class="inline-flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-semibold hover:border-primary transition shadow-2xs">
+            <span class="font-mono text-navy-900">{{ q.reference }}</span>
+            <span class="text-emerald-700 font-bold">{{ q.grand_total|rupees }}</span>
+            <span class="text-primary font-bold">Review →</span>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
 
   {% set active_inquiries = inquiries | rejectattr('status', 'in', ['closed', 'responded']) | list %}
   {% if active_inquiries %}
@@ -191,7 +237,8 @@
   {% set closed_amc_eligible = [] %}
   {% for inq in inquiries %}
     {% set _sug = (inq.history_logs | selectattr('action', 'equalto', 'AMC Suggested to Customer') | list) %}
-    {% if inq.status == 'closed' and not _sug and not (inq.quotation and inq.quotation.contract_id) %}
+    {% set _acc = (inq.history_logs | selectattr('action', 'equalto', 'AMC Recommendation Accepted') | list) %}
+    {% if inq.status == 'closed' and not _sug and not _acc and not (inq.quotation and inq.quotation.contract_id) %}
       {% set _ = closed_amc_eligible.append(inq) %}
     {% endif %}
   {% endfor %}
@@ -220,9 +267,12 @@
         <a href="{{ url_for('portal.enquiry_detail', enq_id=inq.id) }}" class="px-3 py-2 rounded-xl text-xs font-semibold bg-white border border-emerald-200 text-emerald-900 hover:bg-emerald-50">
           View Details
         </a>
-        <a href="{{ url_for('public.apply') }}" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition">
-          Take AMC for This Site →
-        </a>
+        <form method="post" action="{{ url_for('portal.enquiry_amc_respond', enq_id=inq.id) }}" class="m-0">
+          <input type="hidden" name="decision" value="accept">
+          <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition">
+            Take AMC for This Site →
+          </button>
+        </form>
       </div>
     </div>
     {% endfor %}
@@ -537,44 +587,6 @@
             {% if q.negotiation_note %}<span class="text-[11px] text-slate-500 max-w-[160px] truncate">({{
               q.negotiation_note }})</span>{% endif %}
             <span class="text-amber-600">View Quote →</span>
-          </a>
-          {% endfor %}
-        </div>
-      </div>
-    </div>
-  </div>
-  {% endif %}
-
-  {# 3. Standard pending quotations waiting for initial response #}
-  {% if pending_quotes %}
-  <div class="mt-6 bg-slate-50 border border-slate-300 rounded-xl p-4 shadow-sm">
-    <div class="flex items-start gap-3">
-      <div class="w-9 h-9 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center flex-shrink-0 mt-0.5">
-        <svg class="w-5 h-5 text-blue-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-          stroke-linecap="round" stroke-linejoin="round">
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-          <path d="M14 2v6h6M9 12h6M9 16h4" />
-        </svg>
-      </div>
-      <div class="flex-1">
-        <div class="flex items-center justify-between flex-wrap gap-2">
-          <h3 class="font-bold text-navy-900 text-base">
-            {% if pending_quotes|length == 1 %}1 quotation is waiting for your response{% else %}{{
-            pending_quotes|length }} quotations are waiting for your response{% endif %}
-          </h3>
-          <span
-            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-200">
-            Action Required
-          </span>
-        </div>
-        <p class="text-sm text-slate-600 mt-0.5">Review, accept, negotiate, or decline your quotation.</p>
-        <div class="mt-3 flex flex-wrap gap-2">
-          {% for q in pending_quotes %}
-          <a href="{{ url_for('portal.service_quotation', sq_id=q.id) }}"
-            class="inline-flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-semibold hover:border-primary transition shadow-2xs">
-            <span class="font-mono text-navy-900">{{ q.reference }}</span>
-            <span class="text-emerald-700 font-bold">{{ q.grand_total|rupees }}</span>
-            <span class="text-primary font-bold">Review →</span>
           </a>
           {% endfor %}
         </div>

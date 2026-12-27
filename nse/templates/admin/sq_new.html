@@ -288,6 +288,28 @@ var SQ_INV = {};
 document.querySelectorAll('#sq-inv-list option').forEach(function(o){
   SQ_INV[o.value] = {cat: o.dataset.cat, rate: parseFloat(o.dataset.rate)||0, unit: o.dataset.unit||'Nos'};
 });
+{# ERP Products autocomplete paused for now
+fetch('{{ url_for("admin.erp_products_json") }}')
+  .then(function(r){ return r.json(); })
+  .then(function(d){
+    if (!d || !d.ok || !Array.isArray(d.products)) return;
+    var dl = document.getElementById('sq-inv-list');
+    d.products.forEach(function(p){
+      var nm = (p.product_name || '').trim();
+      if (!nm || SQ_INV[nm]) return;
+      var rate = parseFloat(p.product_amount) || 0;
+      var unit = p.unit_name || 'Nos';
+      var cat  = p.product_type || 'Supply';
+      SQ_INV[nm] = {cat: cat, rate: rate, unit: unit};
+      if (dl) {
+        var opt = document.createElement('option');
+        opt.value = nm;
+        opt.textContent = '[ERP] ' + cat + ' · ₹' + rate + '/' + unit;
+        dl.appendChild(opt);
+      }
+    });
+  }).catch(function(){});
+#}
 function sqFill(descInput) {
   var match = SQ_INV[descInput.value];
   if (!match) { updateTotals(); return; }

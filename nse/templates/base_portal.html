@@ -117,13 +117,15 @@
   <div style="max-width:1040px;margin:0 auto;width:100%;padding:0 28px;">
     {% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}
     {% set ns_flash = namespace(chime=false) %}
-    <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px;">
+    <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px;" data-nse-flash-wrap>
     {% for category, msg in messages %}
     {% set cat = category.replace('_chime','') %}{% if '_chime' in category %}{% set ns_flash.chime = true %}{% endif %}
     {% set fc = {'success':'#e7f4ec','warning':'#fbf0dc','danger':'#fdecea','error':'#fdecea','info':'#eef1fb'}.get(cat,'#f1f0ee') %}
     {% set ft = {'success':'#17864a','warning':'#b45309','danger':'#d23f3f','error':'#d23f3f','info':'#2f6fed'}.get(cat,'#4a4b52') %}
-    <div {% if ns_flash.chime %}data-nse-chime{% endif %} style="background:{{ fc }};color:{{ ft }};border-radius:8px;padding:10px 14px;font-size:13px;font-weight:550;">{{ msg }}</div>
-    {% endfor %}</div>{% endif %}{% endwith %}
+    <div {% if ns_flash.chime %}data-nse-chime{% endif %} style="background:{{ fc }};color:{{ ft }};border-radius:8px;padding:10px 14px;font-size:13px;font-weight:550;transition:opacity .4s ease;">{{ msg }}</div>
+    {% endfor %}</div>
+    <script>setTimeout(function(){document.querySelectorAll('[data-nse-flash-wrap]').forEach(function(w){w.style.transition='opacity .4s ease';w.style.opacity='0';setTimeout(function(){w.remove();},420);});},4000);</script>
+    {% endif %}{% endwith %}
   </div>
 
   <!-- Page content -->
@@ -238,12 +240,12 @@ function dismissNotifModal() {
 {% if pending_visit_review %}
 <div id="nseReviewModal" class="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-navy-950/50 backdrop-blur-sm" style="display:none;">
   <div class="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-amber-200 overflow-hidden">
-    <div class="bg-gradient-to-r from-amber-500 to-amber-600 px-5 py-4 text-white flex items-center justify-between">
+    <div class="px-5 py-4 flex items-center justify-between" style="background:linear-gradient(135deg,#d97706,#b45309);color:#ffffff;">
       <div>
-        <h3 class="text-sm font-extrabold tracking-tight">Rate Your Completed Enquiry ★</h3>
-        <p class="text-[11px] text-amber-100">{{ pending_visit_review.reference }} — {{ pending_visit_review.title }}</p>
+        <h3 class="text-sm font-extrabold tracking-tight" style="color:#ffffff;">Rate Your Completed Enquiry ★</h3>
+        <p class="text-[11px]" style="color:#fef3c7;">{{ pending_visit_review.reference }} — {{ pending_visit_review.title }}</p>
       </div>
-      <button type="button" onclick="dismissReviewModal()" class="text-white/80 hover:text-white p-1 rounded-lg hover:bg-white/10 transition" aria-label="Close">✕</button>
+      <button type="button" onclick="dismissReviewModal()" class="p-1 rounded-lg transition" style="color:#ffffff;" aria-label="Close">✕</button>
     </div>
     <form method="post" action="{{ pending_visit_review.post_url }}" class="p-5 space-y-3.5 m-0">
       <p class="text-xs text-slate-600">Your enquiry is complete! How was your overall experience with our team? Your rating &amp; review go directly to our Admin team.</p>

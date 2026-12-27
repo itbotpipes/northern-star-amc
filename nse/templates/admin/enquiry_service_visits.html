@@ -48,11 +48,15 @@
       {% if rv.status != 'completed' and (current_user.id in rv.assigned_technician_ids or not is_pure_tech) %}
       <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2">
         {% if is_pure_tech %}
+        {% if tech_already_left('repair_visit', rv.id) %}
+        <span class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200 whitespace-nowrap">✓ On the way</span>
+        {% else %}
         <form method="post" action="{{ url_for('admin.tech_leaving', kind='repair_visit', target_id=rv.id) }}" class="m-0">
           <button type="submit" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white whitespace-nowrap cursor-pointer">
             🚗 Leaving Now
           </button>
         </form>
+        {% endif %}
         {% endif %}
         <a href="{{ url_for('admin.enquiry_visit_custom_checklist', enq_id=inquiry.id, visit_id=rv.id) }}"
            class="px-3 py-1.5 rounded-lg text-xs font-bold bg-navy-800 text-white hover:bg-navy-700 whitespace-nowrap">
@@ -69,6 +73,17 @@
           <button type="submit" name="status" value="followup_needed" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-100 text-amber-900 hover:bg-amber-200 cursor-pointer">Need Another Visit</button>
           <button type="submit" name="status" value="completed" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer">✓ Mark Completed</button>
         </form>
+      </div>
+      {% else %}
+      <div class="flex flex-wrap items-center gap-2 pt-1">
+        <a href="{{ url_for('admin.enquiry_visit_custom_checklist', enq_id=inquiry.id, visit_id=rv.id) }}"
+           class="px-3 py-1.5 rounded-lg text-xs font-bold bg-navy-800 text-white hover:bg-navy-700 whitespace-nowrap">
+          📝 View / Edit Custom Checklist{% if inquiry.custom_service_checklist %} ({{ inquiry.custom_service_checklist|length }}){% endif %}
+        </a>
+        <a href="{{ url_for('admin.enquiry_repair_checklist', enq_id=inquiry.id, visit_id=rv.id) }}"
+           class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-700 text-white hover:bg-slate-800 whitespace-nowrap">
+          📋 View Service Checklist
+        </a>
       </div>
       {% endif %}
 
@@ -194,15 +209,23 @@
     <h2 class="text-sm font-bold text-navy-900 uppercase tracking-wider">+ Schedule New Service Visit</h2>
     <form method="post" action="{{ url_for('admin.enquiry_add_repair_visit', enq_id=inquiry.id) }}" class="space-y-3 m-0">
       <div>
-        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Assign Technician(s) <span class="font-normal">(select one or multiple)</span></label>
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 bg-slate-50 rounded-lg border border-slate-200 p-2.5">
-          {% for t in technicians %}
-          <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-            <input type="checkbox" name="technician_ids" value="{{ t.id }}" {{ 'checked' if inquiry.assigned_to_id == t.id }} class="rounded border-slate-300 text-navy-800">
-            <span>{{ t.name }}</span>
-          </label>
-          {% endfor %}
-        </div>
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Assign Technician(s)</label>
+        <details class="relative group">
+          <summary class="list-none cursor-pointer w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white flex items-center justify-between text-slate-700">
+            <span class="tech-dd-label">{% if inquiry.assigned_to %}{{ inquiry.assigned_to.name }}{% else %}Select technician(s)…{% endif %}</span>
+            <span class="text-slate-400">▾</span>
+          </summary>
+          <div class="mt-1 bg-white rounded-lg border border-slate-300 shadow-lg p-2.5 max-h-52 overflow-y-auto space-y-1.5 z-30">
+            {% for t in technicians %}
+            <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer hover:bg-slate-50 px-1.5 py-1 rounded">
+              <input type="checkbox" name="technician_ids" value="{{ t.id }}" {{ 'checked' if inquiry.assigned_to_id == t.id }}
+                     onchange="var d=this.closest('details');var n=Array.from(d.querySelectorAll('input:checked')).map(function(i){return i.parentNode.textContent.trim();});d.querySelector('.tech-dd-label').textContent=n.length?n.join(', '):'Select technician(s)…';"
+                     class="rounded border-slate-300 text-navy-800">
+              <span>{{ t.name }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </details>
       </div>
       <div class="grid sm:grid-cols-4 gap-2.5 items-end">
         <div>

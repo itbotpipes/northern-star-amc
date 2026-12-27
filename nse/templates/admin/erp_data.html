@@ -1,0 +1,228 @@
+{% extends "base_ops.html" %}
+{% block title %}Live ERP Data — Ops{% endblock %}
+{% block content %}
+<section class="max-w-7xl mx-auto px-4 py-6">
+  <div class="flex items-center gap-2 mb-1">
+    <a href="{{ url_for('admin.dashboard') }}" class="text-xs text-ink-subtle hover:text-ink">Operations Console</a>
+    <span class="text-ink-tertiary text-xs">/</span>
+    <span class="text-xs text-ink-muted">Live ERP Data (Read-Only)</span>
+  </div>
+
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <div>
+      <h1 class="text-xl font-extrabold text-navy-900">Live ERP Data</h1>
+      <p class="text-xs text-ink-muted mt-0.5">Read-only live feed from Northern Star Engineering ERP ({{ total_count }}
+        records)</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      {% if tab == 'customers' %}
+      <form method="post" action="{{ url_for('admin.erp_sync_users') }}"><input type="hidden" name="kind" value="customers"><button type="submit" class="btn text-sm px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white">Sync Customers to DB</button></form>
+      {% elif tab == 'employees' %}
+      <form method="post" action="{{ url_for('admin.erp_sync_users') }}"><input type="hidden" name="kind" value="employees"><button type="submit" class="btn text-sm px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white">Sync Technicians to DB</button></form>
+      {% elif tab == 'projects' %}
+      <form method="post" action="{{ url_for('admin.erp_sync_projects') }}"><button type="submit" class="btn text-sm px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white">Sync Projects to DB</button></form>
+      {% elif tab == 'leads' %}
+      <form method="post" action="{{ url_for('admin.erp_sync_leads') }}"><button type="submit" class="btn text-sm px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white">Sync Leads to DB</button></form>
+      {% endif %}
+      <form method="get" class="flex items-center gap-2">
+        <input type="hidden" name="tab" value="{{ tab }}">
+        <input type="text" name="q" value="{{ q }}" placeholder="Search..." class="input text-sm px-3 py-1.5 w-56">
+        <button type="submit" class="btn btn-primary text-sm px-3 py-1.5">Search</button>
+      </form>
+    </div>
+  </div>
+
+  <nav class="flex flex-wrap gap-1 border-b border-hairline mb-5">
+    {% for key, label in [('customers','Customers'),('projects','Projects'),('assign_projects','Assigned Projects'),('categories','Categories'),('phases','Phases'),('leads','Leads'),('quotations','Quotations'),('reports','Reports'),('products','Quotation Products'),('all_products','All Products'),('employees','Employees'),('labour','Labour'),('quotation_statuses','Quotation Statuses')] %}
+    <a href="{{ url_for('admin.erp_data', tab=key, q=q) }}"
+      class="px-4 py-2 text-sm font-semibold border-b-2 -mb-px {{ 'border-primary text-primary bg-blue-50/50' if tab == key else 'border-transparent text-ink-subtle hover:text-ink' }}">
+      {{ label }}
+    </a>
+    {% endfor %}
+  </nav>
+
+  {% if error %}
+  <div class="card p-4 mb-5 border-red-300 bg-red-50 text-red-800 text-sm">
+    <strong>ERP Connection Error:</strong> {{ error }}
+  </div>
+  {% endif %}
+
+  <div class="card overflow-hidden">
+    <div class="overflow-x-auto">
+      {% if tab == 'customers' %}
+      <table class="w-full text-xs whitespace-nowrap">
+        <thead>
+          <tr class="text-white uppercase" style="background:#1F3864;">
+            <th class="px-3 py-2 text-left">Code</th>
+            <th class="px-3 py-2 text-left">Customer Name</th>
+            <th class="px-3 py-2 text-left">Billing Firm</th>
+            <th class="px-3 py-2 text-left">Contact</th>
+            <th class="px-3 py-2 text-left">Email</th>
+            <th class="px-3 py-2 text-left">GST No</th>
+            <th class="px-3 py-2 text-left">City / State</th>
+            <th class="px-3 py-2 text-left">Status</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-hairline">
+          {% for r in rows %}
+          <tr class="{{ 'bg-slate-50/70' if loop.index is even else '' }}">
+            <td class="px-3 py-2 font-mono">{{ r.customer_code or r.customer_id }}</td>
+            <td class="px-3 py-2 font-semibold">{{ r.customer_name or '—' }}</td>
+            <td class="px-3 py-2">{{ r.billing_firm_name or '—' }}</td>
+            <td class="px-3 py-2">{{ r.customer_contact_no or '—' }}</td>
+            <td class="px-3 py-2">{{ r.customer_email or '—' }}</td>
+            <td class="px-3 py-2">{{ r.customer_gst_no or '—' }}</td>
+            <td class="px-3 py-2">{{ r.customer_address_city or '' }}{{ ', ' + r.customer_address_state if
+              r.customer_address_state else '' }}</td>
+            <td class="px-3 py-2">{{ r.customer_status or '—' }}</td>
+          </tr>
+          {% else %}<tr>
+            <td colspan="8" class="px-4 py-8 text-center text-ink-subtle">No customers found.</td>
+          </tr>{% endfor %}
+        </tbody>
+      </table>
+
+      {% elif tab == 'projects' %}
+      <table class="w-full text-xs whitespace-nowrap">
+        <thead>
+          <tr class="text-white uppercase" style="background:#1F3864;">
+            <th class="px-3 py-2 text-left">ID</th>
+            <th class="px-3 py-2 text-left">Project Name</th>
+            <th class="px-3 py-2 text-left">Mode</th>
+            <th class="px-3 py-2 text-left">Supervisor</th>
+            <th class="px-3 py-2 text-left">Contact</th>
+            <th class="px-3 py-2 text-left">City / State</th>
+            <th class="px-3 py-2 text-left">Address</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-hairline">
+          {% for r in rows %}
+          <tr class="{{ 'bg-slate-50/70' if loop.index is even else '' }}">
+            <td class="px-3 py-2 font-mono">{{ r.project_id }}</td>
+            <td class="px-3 py-2 font-semibold">{{ r.project_name or '—' }}</td>
+            <td class="px-3 py-2">{{ r.project_mode or '—' }}</td>
+            <td class="px-3 py-2">{{ r.supervisor_name or '—' }}</td>
+            <td class="px-3 py-2">{{ r.supervisor_contact or '—' }}</td>
+            <td class="px-3 py-2">{{ r.city_name or '' }}{{ ', ' + r.state_name if r.state_name else '' }}</td>
+            <td class="px-3 py-2 max-w-[260px] truncate">{{ r.project_full_address or r.project_address_1 or '—' }}</td>
+          </tr>
+          {% else %}<tr>
+            <td colspan="7" class="px-4 py-8 text-center text-ink-subtle">No projects found.</td>
+          </tr>{% endfor %}
+        </tbody>
+      </table>
+
+      {% elif tab == 'leads' %}
+      <table class="w-full text-xs whitespace-nowrap">
+        <thead>
+          <tr class="text-white uppercase" style="background:#1F3864;">
+            <th class="px-3 py-2 text-left">ID</th>
+            <th class="px-3 py-2 text-left">Lead Name</th>
+            <th class="px-3 py-2 text-left">Contact Person</th>
+            <th class="px-3 py-2 text-left">Phone</th>
+            <th class="px-3 py-2 text-left">Email</th>
+            <th class="px-3 py-2 text-left">Source</th>
+            <th class="px-3 py-2 text-left">Status</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-hairline">
+          {% for r in rows %}
+          <tr class="{{ 'bg-slate-50/70' if loop.index is even else '' }}">
+            <td class="px-3 py-2 font-mono">{{ r.lead_id }}</td>
+            <td class="px-3 py-2 font-semibold">{{ r.lead_name or '—' }}</td>
+            <td class="px-3 py-2">{{ r.contact_person_name or '—' }}</td>
+            <td class="px-3 py-2">{{ r.contact_no_1 or '—' }}</td>
+            <td class="px-3 py-2">{{ r.email_1 or '—' }}</td>
+            <td class="px-3 py-2">{{ r.source_name or '—' }}</td>
+            <td class="px-3 py-2">{{ r.lead_status or '—' }}</td>
+          </tr>
+          {% else %}<tr>
+            <td colspan="7" class="px-4 py-8 text-center text-ink-subtle">No leads found.</td>
+          </tr>{% endfor %}
+        </tbody>
+      </table>
+
+      {% elif tab == 'products' %}
+      <table class="w-full text-xs whitespace-nowrap">
+        <thead>
+          <tr class="text-white uppercase" style="background:#1F3864;">
+            <th class="px-3 py-2 text-left">Code</th>
+            <th class="px-3 py-2 text-left">Product Name</th>
+            <th class="px-3 py-2 text-left">Brand / Model</th>
+            <th class="px-3 py-2 text-left">HSN</th>
+            <th class="px-3 py-2 text-right">Tax %</th>
+            <th class="px-3 py-2 text-right">Amount</th>
+            <th class="px-3 py-2 text-left">Unit</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-hairline">
+          {% for r in rows %}
+          <tr class="{{ 'bg-slate-50/70' if loop.index is even else '' }}">
+            <td class="px-3 py-2 font-mono">{{ r.product_code or r.product_id }}</td>
+            <td class="px-3 py-2 font-semibold">{{ r.product_name or '—' }}</td>
+            <td class="px-3 py-2">{{ r.brand_name or '' }} {{ r.product_model or '' }}</td>
+            <td class="px-3 py-2">{{ r.hsn_code or '—' }}</td>
+            <td class="px-3 py-2 text-right">{{ r.tax_perc or '0' }}%</td>
+            <td class="px-3 py-2 text-right font-bold">₹{{ r.product_amount or '0' }}</td>
+            <td class="px-3 py-2">{{ r.unit_name or '—' }}</td>
+          </tr>
+          {% else %}<tr>
+            <td colspan="7" class="px-4 py-8 text-center text-ink-subtle">No products found.</td>
+          </tr>{% endfor %}
+        </tbody>
+      </table>
+
+      {% elif tab == 'employees' %}
+      <table class="w-full text-xs whitespace-nowrap">
+        <thead>
+          <tr class="text-white uppercase" style="background:#1F3864;">
+            <th class="px-3 py-2 text-left">Code</th>
+            <th class="px-3 py-2 text-left">Name</th>
+            <th class="px-3 py-2 text-left">Department</th>
+            <th class="px-3 py-2 text-left">Designation</th>
+            <th class="px-3 py-2 text-left">Contact</th>
+            <th class="px-3 py-2 text-left">Email</th>
+            <th class="px-3 py-2 text-left">Status</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-hairline">
+          {% for r in rows %}
+          <tr class="{{ 'bg-slate-50/70' if loop.index is even else '' }}">
+            <td class="px-3 py-2 font-mono">{{ r.employee_code or r.employee_id }}</td>
+            <td class="px-3 py-2 font-semibold">{{ r.employee_name or '—' }}</td>
+            <td class="px-3 py-2">{{ r.department_name or '—' }}</td>
+            <td class="px-3 py-2">{{ r.designation_name or '—' }}</td>
+            <td class="px-3 py-2">{{ r.employee_contact_no_1 or '—' }}</td>
+            <td class="px-3 py-2">{{ r.employee_work_email or r.employee_personal_email or '—' }}</td>
+            <td class="px-3 py-2">{{ r.employee_status or '—' }}</td>
+          </tr>
+          {% else %}<tr>
+            <td colspan="7" class="px-4 py-8 text-center text-ink-subtle">No employees found.</td>
+          </tr>{% endfor %}
+        </tbody>
+      </table>
+      {% elif tab in ('assign_projects', 'quotations', 'reports', 'categories', 'phases', 'all_products', 'labour', 'quotation_statuses') %}
+      {% if rows %}
+      {% set cols = rows[0].keys()|list %}
+      <table class="w-full text-xs whitespace-nowrap">
+        <thead>
+          <tr class="text-white uppercase" style="background:#1F3864;">{% for col in cols[:10] %}<th
+              class="px-3 py-2 text-left">{{ col.replace('_', ' ') }}</th>{% endfor %}</tr>
+        </thead>
+        <tbody class="divide-y divide-hairline">
+          {% for r in rows %}
+          <tr class="{{ 'bg-slate-50/70' if loop.index is even else '' }}">
+            {% for col in cols[:10] %}<td class="px-3 py-2 max-w-[220px] truncate">{{ r[col] if r[col] is not none else
+              '—' }}</td>{% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div class="px-4 py-8 text-center text-ink-subtle">No {{ tab }} found in ERP.</div>
+      {% endif %}
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}

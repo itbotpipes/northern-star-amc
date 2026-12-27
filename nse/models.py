@@ -237,6 +237,8 @@ class Contract(db.Model):
     # Project type: 'new' (customer-initiated enquiry) vs 'existing' (engineer→
     # maintenance handover, staff-created only). Handover-only fields below.
     project_type = db.Column(db.String(20), default="new")   # new / existing
+    erp_id = db.Column(db.String(64), nullable=True)
+    erp_source = db.Column(db.String(32), nullable=True)
     spoc_name  = db.Column(db.String(120))    # single point of contact at the client
     spoc_phone = db.Column(db.String(20))
     spoc_role  = db.Column(db.String(80))     # e.g. "AMC/PMC engineer", "Facility manager"

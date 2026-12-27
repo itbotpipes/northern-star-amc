@@ -61,18 +61,24 @@ def _log_event(customer_id, event_type, description, ref_type=None, ref_id=None)
 def list_quotations():
     status_filter = request.args.get("status", "")
     stype_filter  = request.args.get("stype", "")
+    linked_filter = (request.args.get("linked") or "").strip().lower()
 
     q = ServiceQuotation.query.order_by(ServiceQuotation.created_at.desc())
     if status_filter:
         q = q.filter(ServiceQuotation.status == status_filter)
     if stype_filter:
         q = q.filter(ServiceQuotation.service_type == stype_filter)
+    if linked_filter == "enquiry":
+        q = q.filter(ServiceQuotation.inquiry_id.isnot(None))
+    elif linked_filter == "amc":
+        q = q.filter(db.or_(ServiceQuotation.contract_id.isnot(None), ServiceQuotation.service_type == "amc"))
 
     quotations = q.all()
     return render_template("admin/sq_list.html",
                            quotations=quotations,
                            status_filter=status_filter,
-                           stype_filter=stype_filter)
+                           stype_filter=stype_filter,
+                           linked_filter=linked_filter)
 
 
 # ─────────────────────────────────────────────────────────────────
@@ -708,6 +714,17 @@ def edit_quotation(sq_id):
         db.session.flush()
 
         new_total = sq.grand_total
+        if sq.inquiry_id:
+            inq = db.session.get(Enquiry, sq.inquiry_id)
+            if inq and inq.status == "checklist_submitted":
+                inq.status = "quotation_generated"
+                db.session.add(InquiryHistory(
+                    inquiry_id=inq.id,
+                    action="Quotation Generated",
+                    actor_id=current_user.id,
+                    actor_name=current_user.name,
+                    details=f"Quotation {sq.reference} finalized (₹{new_total:,.0f}) after review/discount.",
+                ))
         change = f" — total ₹{old_total:,.0f} → ₹{new_total:,.0f}" if abs(new_total - old_total) > 0.01 else ""
         _log_event(sq.customer_id, "quote_sent",
                    f"Quotation {sq.reference} revised by {current_user.name}{change}",

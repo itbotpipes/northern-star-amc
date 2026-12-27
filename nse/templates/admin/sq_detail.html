@@ -201,15 +201,23 @@
 
       <form method="post" action="{{ url_for('admin.enquiry_add_repair_visit', enq_id=linked_enquiry.id) }}" class="space-y-3 m-0">
         <div>
-          <label class="block text-[11px] font-semibold text-ink-muted mb-1">Assign Technician(s) <span class="font-normal">(select one or multiple)</span></label>
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 bg-white rounded-lg border border-slate-300 p-2.5">
-            {% for t in technicians %}
-            <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-              <input type="checkbox" name="technician_ids" value="{{ t.id }}" {{ 'checked' if linked_enquiry.assigned_to_id == t.id }} class="rounded border-slate-300 text-navy-800">
-              <span>{{ t.name }}</span>
-            </label>
-            {% endfor %}
-          </div>
+          <label class="block text-[11px] font-semibold text-ink-muted mb-1">Assign Technician(s)</label>
+          <details class="relative group">
+            <summary class="list-none cursor-pointer w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white flex items-center justify-between text-slate-700">
+              <span class="tech-dd-label">{% if linked_enquiry.assigned_to %}{{ linked_enquiry.assigned_to.name }}{% else %}Select technician(s)…{% endif %}</span>
+              <span class="text-slate-400">▾</span>
+            </summary>
+            <div class="mt-1 bg-white rounded-lg border border-slate-300 shadow-lg p-2.5 max-h-52 overflow-y-auto space-y-1.5 z-30">
+              {% for t in technicians %}
+              <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer hover:bg-slate-50 px-1.5 py-1 rounded">
+                <input type="checkbox" name="technician_ids" value="{{ t.id }}" {{ 'checked' if linked_enquiry.assigned_to_id == t.id }}
+                       onchange="var d=this.closest('details');var n=Array.from(d.querySelectorAll('input:checked')).map(function(i){return i.parentNode.textContent.trim();});d.querySelector('.tech-dd-label').textContent=n.length?n.join(', '):'Select technician(s)…';"
+                       class="rounded border-slate-300 text-navy-800">
+                <span>{{ t.name }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </details>
         </div>
         <div class="grid sm:grid-cols-4 gap-2.5 items-end">
           <div>

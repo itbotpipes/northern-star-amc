@@ -109,17 +109,24 @@
         <input type="time" name="scheduled_time" value="{{ v.scheduled_time or '' }}" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300"></label>
       <div class="sm:col-span-3">
         <input type="hidden" name="technicians_submitted" value="1">
-        <span class="text-sm font-medium text-slate-700 block mb-1">Technician(s) <span class="text-xs text-slate-500 font-normal">(select one or multiple)</span></span>
+        <span class="text-sm font-medium text-slate-700 block mb-1">Technician(s)</span>
         {% set v_tech_ids = v.assigned_technician_ids %}
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 bg-slate-50 rounded-lg border border-slate-200 p-2.5">
-          {% for t in techs %}
-          <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-            <input type="checkbox" name="technician_ids" value="{{ t.id }}" {{ 'checked' if t.id in v_tech_ids }}
-                   class="rounded border-slate-300 text-navy-800 focus:ring-navy-800">
-            <span>{{ t.name }}</span>
-          </label>
-          {% endfor %}
-        </div>
+        <details class="relative group">
+          <summary class="list-none cursor-pointer w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white flex items-center justify-between text-slate-700">
+            <span class="tech-dd-label">{% if v.assigned_technicians %}{{ v.assigned_technicians|map(attribute='name')|join(', ') }}{% else %}Select technician(s)…{% endif %}</span>
+            <span class="text-slate-400">▾</span>
+          </summary>
+          <div class="mt-1 bg-white rounded-lg border border-slate-300 shadow-lg p-2.5 max-h-52 overflow-y-auto space-y-1.5 z-30">
+            {% for t in techs %}
+            <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer hover:bg-slate-50 px-1.5 py-1 rounded">
+              <input type="checkbox" name="technician_ids" value="{{ t.id }}" {{ 'checked' if t.id in v_tech_ids }}
+                     onchange="var d=this.closest('details');var n=Array.from(d.querySelectorAll('input:checked')).map(function(i){return i.parentNode.textContent.trim();});d.querySelector('.tech-dd-label').textContent=n.length?n.join(', '):'Select technician(s)…';"
+                     class="rounded border-slate-300 text-navy-800 focus:ring-navy-800">
+              <span>{{ t.name }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </details>
       </div>
     </div>
 

@@ -336,13 +336,15 @@
 <div class="max-w-6xl mx-auto px-4 w-full">
   {% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}
   {% set ns_flash = namespace(chime=false) %}
-  <div class="mt-4 space-y-2">
+  <div class="mt-4 space-y-2" data-nse-flash-wrap>
   {% for category, msg in messages %}
   {% set cat = category.replace('_chime','') %}{% if '_chime' in category %}{% set ns_flash.chime = true %}{% endif %}
   {% set fc = {'success':'#e7f4ec','warning':'#fbf0dc','danger':'#fdecea','error':'#fdecea','info':'#eef1fb'}.get(cat,'#f1f0ee') %}
   {% set ft = {'success':'#17864a','warning':'#b45309','danger':'#d23f3f','error':'#d23f3f','info':'#2f6fed'}.get(cat,'#4a4b52') %}
-  <div {% if ns_flash.chime %}data-nse-chime{% endif %} style="background:{{ fc }};color:{{ ft }};border-radius:8px;padding:10px 14px;font-size:13.5px;font-weight:550;">{{ msg }}</div>
-  {% endfor %}</div>{% endif %}{% endwith %}
+  <div {% if ns_flash.chime %}data-nse-chime{% endif %} style="background:{{ fc }};color:{{ ft }};border-radius:8px;padding:10px 14px;font-size:13.5px;font-weight:550;transition:opacity .4s ease;">{{ msg }}</div>
+  {% endfor %}</div>
+  <script>setTimeout(function(){document.querySelectorAll('[data-nse-flash-wrap]').forEach(function(w){w.style.transition='opacity .4s ease';w.style.opacity='0';setTimeout(function(){w.remove();},420);});},4000);</script>
+  {% endif %}{% endwith %}
 </div>
 
 <main>{% block content %}{% endblock %}</main>

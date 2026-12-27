@@ -25,7 +25,7 @@ def payment_reminders(customer_id=None):
     q = Contract.query.options(
         joinedload(Contract.customer),
         selectinload(Contract.visits),
-    ).filter(Contract.status == "active")
+    ).filter(Contract.status == "active", Contract.payment_status != "paid")
     if customer_id:
         q = q.filter(Contract.customer_id == customer_id)
     for c in q.all():
@@ -197,10 +197,13 @@ def process_visit_reminders():
 def renewal_reminders(customer_id=None):
     """Active, not-yet-renewed contracts approaching expiry (or expired).
     Returns dicts sorted by urgency for the Ops renewals page & portal banner."""
-    from sqlalchemy.orm import joinedload
+    from sqlalchemy.orm import joinedload, selectinload
     from .models import Contract
 
-    q = Contract.query.options(joinedload(Contract.customer)).filter(Contract.status == "active")
+    q = Contract.query.options(
+        joinedload(Contract.customer),
+        selectinload(Contract.renewals),
+    ).filter(Contract.status == "active", Contract.end_date.isnot(None))
     if customer_id:
         q = q.filter(Contract.customer_id == customer_id)
 

@@ -483,6 +483,285 @@ def amc_module():
     )
 
 
+@admin_bp.route("/api/technician-availability")
+@login_required
+@staff_required
+def api_technician_availability():
+    from flask import jsonify
+    from ..models import EnquiryVisit
+    date_str = (request.args.get("date") or "").strip()
+    if not date_str:
+        return jsonify({"ok": False, "schedule": {}})
+    try:
+        target_date = datetime.strptime(date_str, "%Y-%m-%d").date()
+    except ValueError:
+        return jsonify({"ok": False, "schedule": {}})
+
+    schedule = {}  # str(tech_id) -> list of {ref, title, time, kind}
+
+    def _add(tid, ref, title, tm, kind):
+        if not tid:
+            return
+        k = str(tid)
+        schedule.setdefault(k, []).append({
+            "ref": ref,
+            "title": title,
+            "time": tm or "Full day / Any slot",
+            "kind": kind,
+        })
+
+    # 1. AMC / Contract Visits
+    for v in Visit.query.filter(
+        Visit.scheduled_date == target_date,
+        Visit.status.in_(["scheduled", "in_progress"]),
+    ).all():
+        ref = v.contract.reference if v.contract else f"Visit #{v.id}"
+        title = (v.contract.site_name if v.contract else None) or f"Visit #{v.visit_number}"
+        for t in v.assigned_technicians:
+            _add(t.id, ref, title, v.scheduled_time, "AMC Visit")
+
+    # 2. Enquiry Inspection Visits
+    for e in Enquiry.query.filter(
+        Enquiry.visit_scheduled_date == target_date,
+        Enquiry.status.notin_(["closed", "cancelled"]),
+    ).all():
+        tids = set()
+        if e.assigned_to_id:
+            tids.add(e.assigned_to_id)
+        for t in getattr(e, "assigned_technicians", []) or []:
+            tids.add(t.id)
+        for tid in tids:
+            _add(tid, e.ref_code, e.subject or e.name or "Enquiry", e.visit_time_slot, "Enquiry Inspection")
+
+    # 3. Enquiry Service / Repair Visits
+    for rv in EnquiryVisit.query.filter(
+        EnquiryVisit.scheduled_date == target_date,
+        EnquiryVisit.status.in_(["scheduled", "in_progress"]),
+    ).all():
+        ref = rv.enquiry.ref_code if rv.enquiry else f"Service #{rv.id}"
+        title = (rv.enquiry.subject if rv.enquiry else None) or f"Service Visit #{rv.visit_number}"
+        tids = set()
+        if rv.technician_id:
+            tids.add(rv.technician_id)
+        for t in getattr(rv, "technicians", []) or []:
+            tids.add(t.id)
+        for tid in tids:
+            _add(tid, ref, title, rv.time_slot, "Service Visit")
+
+    # 4. Lead Inspections
+    for c in Contract.query.filter(
+        Contract.inspection_scheduled_date == target_date,
+        Contract.lead_stage == "inspection_scheduled",
+    ).all():
+        _add(c.inspection_technician_id, c.reference, c.site_name or c.applicant_name or "Lead", None, "Lead Inspection")
+
+    return jsonify({"ok": True, "date": date_str, "schedule": schedule})
+
+
+# --------------------------------------------------------------------------- #
+# Live ERP Data (Read-Only GET Sync)
+# --------------------------------------------------------------------------- #
+@admin_bp.route("/erp")
+@login_required
+@manager_required
+def erp_data():
+    from ..services.erp_client import erp_get
+    tab = request.args.get("tab", "customers")
+    q = (request.args.get("q") or "").strip().lower()
+    endpoint_map = {
+        "customers": "api/get-customer",
+        "projects": "api/get-project",
+        "assign_projects": "api/get-assign-project",
+        "categories": "api/get-project-category",
+        "phases": "api/get-phase",
+        "leads": "api/get-lead",
+        "quotations": "api/get-quotation",
+        "reports": "api/get-report-projects",
+        "products": "api/get-products-quotation",
+        "all_products": "api/get-products",
+        "employees": "api/get-employee",
+        "labour": "api/get-labour",
+        "quotation_statuses": "api/get-quotation-status",
+    }
+    ep = endpoint_map.get(tab, "api/get-customer")
+    rows = []
+    error = None
+    try:
+        data = erp_get(ep)
+        if isinstance(data, list):
+            rows = data
+    except Exception as exc:
+        error = str(exc)
+
+    if q and rows:
+        rows = [
+            r for r in rows
+            if any(q in str(v).lower() for v in r.values() if v is not None)
+        ]
+
+    return render_template(
+        "admin/erp_data.html",
+        tab=tab,
+        q=request.args.get("q") or "",
+        rows=rows,
+        total_count=len(rows),
+        error=error,
+    )
+
+
+@admin_bp.route("/erp/products.json")
+@login_required
+@staff_required
+def erp_products_json():
+    from flask import jsonify
+    from ..services.erp_client import erp_get
+    try:
+        rows = erp_get("api/get-products-quotation") or []
+        return jsonify({"ok": True, "products": rows})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc), "products": []}), 500
+
+
+@admin_bp.route("/erp/sync-leads", methods=["POST"])
+@login_required
+@manager_required
+def erp_sync_leads():
+    from ..services.erp_client import erp_get
+    try:
+        rows = erp_get("api/get-lead") or []
+        added = 0
+        for r in rows:
+            phone = (r.get("contact_no_1") or "").strip()[:20]
+            name = (r.get("contact_person_name") or r.get("lead_name") or "ERP Lead").strip()[:120]
+            sname = (r.get("lead_name") or name).strip()[:160]
+            if not phone and not sname:
+                continue
+            exists = Contract.query.filter_by(site_name=sname, applicant_phone=phone or None).first()
+            desc_parts = [p for p in [r.get("lead_status"), r.get("source_name"), r.get("lead_description")] if p]
+            desc = " · ".join(desc_parts) if desc_parts else None
+            if not exists:
+                db.session.add(Contract(
+                    site_name=sname,
+                    site_address=(r.get("lead_full_address") or r.get("lead_address_1") or "")[:255] or None,
+                    latitude=str(r.get("lead_latitude") or "")[:32] or None,
+                    longitude=str(r.get("lead_longitude") or "")[:32] or None,
+                    applicant_name=name,
+                    applicant_phone=phone or None,
+                    applicant_email=(r.get("email_1") or "")[:120] or None,
+                    problem_description=desc,
+                    lead_stage="new",
+                    status="pending",
+                    erp_id=str(r.get("lead_id") or "")[:64] or None,
+                    erp_source="erp_lead",
+                ))
+                added += 1
+            else:
+                exists.problem_description = desc or exists.problem_description
+                exists.latitude = str(r.get("lead_latitude") or "")[:32] or exists.latitude
+                exists.longitude = str(r.get("lead_longitude") or "")[:32] or exists.longitude
+                exists.erp_id = str(r.get("lead_id") or "")[:64] or exists.erp_id
+                exists.erp_source = exists.erp_source or "erp_lead"
+        db.session.commit()
+        flash(f"Synced {added} new lead(s) from ERP ({len(rows)} total in ERP).", "success")
+    except Exception as exc:
+        db.session.rollback()
+        flash(f"ERP Lead sync failed: {exc}", "danger")
+    return redirect(url_for("admin.leads"))
+
+
+@admin_bp.route("/erp/sync-users", methods=["POST"])
+@login_required
+@manager_required
+def erp_sync_users():
+    from ..services.erp_client import erp_get
+    kind = request.form.get("kind", "customers")
+    try:
+        if kind == "employees":
+            rows = erp_get("api/get-employee") or []
+            added = 0
+            for r in rows:
+                phone = (r.get("employee_contact_no_1") or "").strip()[:20]
+                name = (r.get("employee_name") or "").strip()[:120]
+                if not phone or not name:
+                    continue
+                if not User.query.filter_by(phone=phone).first():
+                    u = User(
+                        name=name,
+                        phone=phone,
+                        email=(r.get("employee_work_email") or r.get("employee_personal_email") or "")[:120] or None,
+                        role="technician",
+                        active=True,
+                    )
+                    u.set_password("NseTech@123")
+                    db.session.add(u)
+                    added += 1
+            db.session.commit()
+            flash(f"Synced {added} new technician(s) from ERP ({len(rows)} total).", "success")
+        else:
+            rows = erp_get("api/get-customer") or []
+            added = 0
+            for r in rows:
+                phone = (r.get("customer_contact_no") or "").strip()[:20]
+                name = (r.get("customer_name") or r.get("billing_firm_name") or "").strip()[:120]
+                if not phone or not name:
+                    continue
+                if not User.query.filter_by(phone=phone).first():
+                    u = User(
+                        name=name,
+                        phone=phone,
+                        email=(r.get("customer_email") or "")[:120] or None,
+                        address=(r.get("customer_full_address") or r.get("customer_address1") or "")[:255] or None,
+                        area=(r.get("customer_address_city") or "")[:120] or None,
+                        role="customer",
+                        active=True,
+                    )
+                    u.set_password("NseUser@123")
+                    db.session.add(u)
+                    added += 1
+            db.session.commit()
+            flash(f"Synced {added} new customer(s) from ERP ({len(rows)} total).", "success")
+    except Exception as exc:
+        db.session.rollback()
+        flash(f"ERP User sync failed: {exc}", "danger")
+    return redirect(url_for("admin.users_list"))
+
+
+@admin_bp.route("/erp/sync-projects", methods=["POST"])
+@login_required
+@manager_required
+def erp_sync_projects():
+    from ..services.erp_client import erp_get
+    try:
+        rows = erp_get("api/get-project") or []
+        added = 0
+        for r in rows:
+            sname = (r.get("project_name") or "").strip()[:160]
+            if not sname:
+                continue
+            if not Contract.query.filter_by(site_name=sname).first():
+                db.session.add(Contract(
+                    site_name=sname,
+                    site_address=(r.get("project_full_address") or r.get("project_address_1") or "")[:255] or None,
+                    area=(r.get("city_name") or "")[:120] or None,
+                    latitude=str(r.get("project_latitude") or "")[:32] or None,
+                    longitude=str(r.get("project_longitude") or "")[:32] or None,
+                    applicant_name=(r.get("supervisor_name") or sn)[:120] if (r.get("supervisor_name") or sname) else None,
+                    applicant_phone=(r.get("supervisor_contact") or "")[:20] or None,
+                    applicant_email=(r.get("supervisor_email") or "")[:120] or None,
+                    project_type="existing",
+                    status="active",
+                    erp_id=str(r.get("project_id") or "")[:64] or None,
+                    erp_source="erp_project",
+                ))
+                added += 1
+        db.session.commit()
+        flash(f"Synced {added} new project(s) from ERP ({len(rows)} total).", "success")
+    except Exception as exc:
+        db.session.rollback()
+        flash(f"ERP Project sync failed: {exc}", "danger")
+    return redirect(url_for("admin.amc_module"))
+
+
 # --------------------------------------------------------------------------- #
 # Client portfolio
 # --------------------------------------------------------------------------- #
@@ -787,13 +1066,14 @@ def leads():
     contract_leads = cq.order_by(Contract.created_at.desc()).all()
 
     # Fetch all Enquiries
-    eq = Enquiry.query
+    eq = Enquiry.query.options(joinedload(Enquiry.assigned_to))
     if is_pure_tech:
         eq = eq.filter(Enquiry.assigned_to_id == current_user.id)
     enquiry_records = eq.order_by(Enquiry.created_at.desc()).all()
 
     # Unify leads
     unified_leads = []
+
     for c in contract_leads:
         cat = c.lead_category
         has_quote = len(getattr(c, "service_quotations", [])) > 0
@@ -808,6 +1088,11 @@ def leads():
             "phone": c.applicant_phone or (c.customer.phone if c.customer else ""),
             "email": c.applicant_email or (c.customer.email if c.customer else ""),
             "site_desc": c.site_name or c.site_address or c.area or "",
+            "address": c.site_address or "",
+            "problem_description": c.problem_description or "",
+            "erp_id": c.erp_id,
+            "erp_source": c.erp_source,
+            "maps_url": f"https://www.google.com/maps?q={c.latitude},{c.longitude}" if (c.latitude and c.longitude) else None,
             "category": cat,
             "category_label": c.lead_category_label,
             "stage_group": s_group,
@@ -823,7 +1108,7 @@ def leads():
             "detail_url": url_for("admin.lead_detail", lead_id=c.id),
             "created_at": c.created_at,
         })
-
+        
     for e in enquiry_records:
         cat = e.lead_category
         s_group, s_group_label = classify_stage(e.status, False, False)
@@ -870,9 +1155,23 @@ def leads():
         "rework": sum(1 for l in unified_leads if l["stage_group"] == "rework"),
     }
 
-    selected_category = request.args.get("category", "all")
+    selected_category = (request.args.get("category") or "all").strip().lower()
     selected_stage = request.args.get("stage", "all")
     search_q = request.args.get("q", "").strip()
+
+    if selected_category and selected_category != "all":
+        if selected_category in ("enquiry", "inquiry"):
+            unified_leads = [l for l in unified_leads if l["category"] in ("enquiry", "inquiry")]
+        else:
+            unified_leads = [l for l in unified_leads if l["category"] == selected_category]
+        stage_stats = {
+            "all": len(unified_leads),
+            "new": sum(1 for l in unified_leads if l["stage_group"] == "new"),
+            "scheduled": sum(1 for l in unified_leads if l["stage_group"] == "scheduled"),
+            "inspection_done": sum(1 for l in unified_leads if l["stage_group"] == "inspection_done"),
+            "quote_sent": sum(1 for l in unified_leads if l["stage_group"] == "quote_sent"),
+            "rework": sum(1 for l in unified_leads if l["stage_group"] == "rework"),
+        }
 
     return render_template(
         "admin/leads.html",
@@ -3086,34 +3385,54 @@ def enquiry_generate_quotation(enq_id):
             ))
 
         e.quotation_id = sq.id
-        e.status = "quotation_generated"
+        # Keep enquiry in checklist_submitted until admin reviews/applies discount & saves the draft
 
         # Log history
         db.session.add(InquiryHistory(
             inquiry_id=e.id,
-            action="Quotation Generated",
+            action="Quotation Draft Created",
             actor_id=current_user.id,
             actor_name=current_user.name,
-            details=f"Service quotation {sq.reference} generated based on site visit inspection findings. Total items: {1 + len(issues)}."
+            details=f"Draft quotation {sq.reference} created from site visit checklist ({1 + len(issues)} items). Review & apply discount to generate."
         ))
 
         db.session.commit()
 
-        # Notify Team Leader
-        try:
-            notify_team_leaders(
-                title=f"Quotation Generated — {e.ref_code}",
-                body=f"Quotation {sq.reference} generated for {e.name}. Ready for customer review and dispatch.",
-                link=url_for("sq.detail_quotation", sq_id=sq.id)
-            )
-        except Exception:
-            pass
-
-        flash(f"Quotation {sq.reference} generated successfully from inspection checklist!", "success")
-        return redirect(url_for("sq.detail_quotation", sq_id=sq.id))
+        flash(f"Draft quotation {sq.reference} created. Review items, add discount if needed, and save to generate.", "info")
+        return redirect(url_for("sq.edit_quotation", sq_id=sq.id))
 
     # On GET: Redirect to the full quotation builder with inquiry pre-populated
     return redirect(url_for("sq.new_quotation", inquiry_id=e.id))
+
+
+@admin_bp.route("/enquiry/<int:enq_id>/tech-reschedule", methods=["POST"])
+@login_required
+@staff_required
+def enquiry_tech_reschedule(enq_id):
+    """Technician requests reschedule / reports unavailability for an assigned enquiry visit."""
+    e = db.session.get(Enquiry, enq_id) or abort(404)
+    reason_opt = (request.form.get("reason_option") or "I am not available").strip()
+    reason_note = (request.form.get("reason_note") or "").strip()
+    pref_date = (request.form.get("preferred_date") or "").strip()
+    full_reason = f"{reason_opt}" + (f" — {reason_note}" if reason_note else "") + (f" (Preferred: {pref_date})" if pref_date else "")
+    db.session.add(InquiryHistory(
+        inquiry_id=e.id,
+        action="Technician Reschedule Requested",
+        actor_id=current_user.id,
+        actor_name=current_user.name,
+        details=full_reason,
+    ))
+    db.session.commit()
+    try:
+        notify_managers(
+            title=f"Tech Unavailable / Reschedule — {e.ref_code}",
+            body=f"{current_user.name} requested reschedule: {full_reason}",
+            link=url_for("admin.enquiry_detail", enq_id=e.id),
+        )
+    except Exception:
+        pass
+    flash("Reschedule / unavailability request sent to Admin.", "info")
+    return redirect(url_for("admin.enquiry_detail", enq_id=e.id))
 
 
 @admin_bp.route("/enquiry/<int:enq_id>/close", methods=["POST"])
@@ -4835,16 +5154,42 @@ def visit_checkout(visit_id):
 # =========================================================================== #
 # Wave 11 — Photo-based defect reports
 # =========================================================================== #
+def _tech_already_left(kind, target_id):
+    from ..models import Notification
+    marker = f"Leaving Now [{kind}:{target_id}]"
+    if kind == "enquiry":
+        return InquiryHistory.query.filter_by(
+            inquiry_id=target_id, action="Technician Leaving for Site Inspection"
+        ).first() is not None
+    if kind == "repair_visit":
+        ev = db.session.get(EnquiryVisit, target_id)
+        if ev and ev.inquiry_id:
+            return InquiryHistory.query.filter_by(
+                inquiry_id=ev.inquiry_id, action=f"Technician Leaving for Repair Visit #{ev.visit_number}"
+            ).first() is not None
+    return Notification.query.filter(Notification.body.contains(marker)).first() is not None
+
+
+@admin_bp.app_context_processor
+def _inject_tech_leaving_helper():
+    return {"tech_already_left": _tech_already_left}
+
+
 @admin_bp.route("/tech/leaving/<kind>/<int:target_id>", methods=["POST"])
 @login_required
 @staff_required
 def tech_leaving(kind, target_id):
-    """Technician marks that they are leaving now for a visit/inspection; notifies the customer."""
+    """Technician marks that they are leaving now for a visit/inspection; notifies customer and admin once."""
+    if _tech_already_left(kind, target_id):
+        flash("Already marked as leaving for this visit.", "info")
+        return redirect(request.referrer or url_for("admin.day_plan"))
+
     tech_name = current_user.name or "Your technician"
     customer_id = None
     title = None
     body = None
     link = None
+    admin_link = url_for("admin.day_plan")
     label = "visit"
 
     def _find_customer_id(cid=None, phone=None):
@@ -4864,6 +5209,7 @@ def tech_leaving(kind, target_id):
         title = f"Technician is on the way — {v.label}"
         body = f"{tech_name} is leaving now for your {v.label} at {c.reference if c else 'your site'}."
         link = url_for("portal.contract", contract_id=c.id) if c else url_for("portal.dashboard")
+        admin_link = url_for("admin.visit", visit_id=v.id)
     elif kind == "enquiry":
         e = db.session.get(Enquiry, target_id) or abort(404)
         label = f"Site Inspection ({e.ref_code})"
@@ -4871,6 +5217,7 @@ def tech_leaving(kind, target_id):
         title = f"Technician is on the way — {e.ref_code}"
         body = f"{tech_name} is leaving now for your site inspection ({e.ref_code})."
         link = url_for("portal.enquiry_detail", enq_id=e.id)
+        admin_link = url_for("admin.enquiry_detail", enq_id=e.id)
         db.session.add(InquiryHistory(
             inquiry_id=e.id,
             action="Technician Leaving for Site Inspection",
@@ -4886,21 +5233,23 @@ def tech_leaving(kind, target_id):
         title = f"Technician is on the way — {c.reference}"
         body = f"{tech_name} is leaving now for your AMC site inspection at {c.site_name or c.applicant_name or c.reference}."
         link = url_for("portal.contract", contract_id=c.id)
+        admin_link = url_for("admin.lead_detail", lead_id=c.id)
     elif kind == "repair_visit":
         ev = db.session.get(EnquiryVisit, target_id) or abort(404)
         e = ev.inquiry
-        label = f"Repair Visit #{ev.visit_number}" + (f" ({e.ref_code})" if e else "")
+        label = f"Service Visit #{ev.visit_number}" + (f" ({e.ref_code})" if e else "")
         customer_id = _find_customer_id(e.customer_id if e else None, e.phone if e else None)
-        title = f"Technician is on the way — Repair Visit #{ev.visit_number}" + (f" ({e.ref_code})" if e else "")
-        body = f"{tech_name} is leaving now for Repair Visit #{ev.visit_number}" + (f" ({e.ref_code})." if e else ".")
+        title = f"Technician is on the way — Service Visit #{ev.visit_number}" + (f" ({e.ref_code})" if e else "")
+        body = f"{tech_name} is leaving now for Service Visit #{ev.visit_number}" + (f" ({e.ref_code})." if e else ".")
         link = url_for("portal.enquiry_detail", enq_id=e.id) if e else url_for("portal.dashboard")
+        admin_link = url_for("admin.enquiry_detail", enq_id=e.id) if e else url_for("admin.day_plan")
         if e:
             db.session.add(InquiryHistory(
                 inquiry_id=e.id,
                 action=f"Technician Leaving for Repair Visit #{ev.visit_number}",
                 actor_id=current_user.id,
                 actor_name=tech_name,
-                details=f"{tech_name} marked that they are leaving for Repair Visit #{ev.visit_number}.",
+                details=f"{tech_name} marked that they are leaving for Service Visit #{ev.visit_number}.",
             ))
             db.session.commit()
     else:
@@ -4908,9 +5257,20 @@ def tech_leaving(kind, target_id):
 
     if customer_id:
         notify(customer_id, title=title, body=body, link=link)
-        flash(f"Customer notified that you are leaving for {label}.", "success")
+
+    try:
+        notify_managers(
+            title=f"Technician Leaving — {label}",
+            body=f"{tech_name} is on the way for {label}. [Leaving Now [{kind}:{target_id}]]",
+            link=admin_link,
+        )
+    except Exception:
+        pass
+
+    if customer_id:
+        flash(f"Customer & Admin notified that you are leaving for {label}.", "success")
     else:
-        flash(f"Marked as leaving for {label}. (No linked customer portal account found to notify.)", "info")
+        flash(f"Admin notified that you are leaving for {label}.", "info")
 
     return redirect(request.referrer or url_for("admin.day_plan"))
 

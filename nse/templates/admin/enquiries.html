@@ -199,9 +199,9 @@
 
             <!-- Service Requirement -->
             <td class="py-3 px-4">
-              <span class="font-medium text-ink">{{ e.service_requirement }}</span>
+              <span class="font-medium text-ink">{{ (e.service_requirement or '')|replace('Fire Safety Inspection & AMC', 'Service, Repair & Optimization') }}</span>
               {% if e.subject and e.subject != e.service_requirement %}
-              <div class="text-[10px] text-ink-subtle truncate max-w-xs">{{ e.subject }}</div>
+              <div class="text-[10px] text-ink-subtle truncate max-w-xs">{{ e.subject|replace('Fire Safety Inspection & AMC', 'Service, Repair & Optimization') }}</div>
               {% endif %}
             </td>
 

@@ -103,17 +103,25 @@
         {% endif %}
       </label>
       <div class="sm:col-span-3">
-        <span class="text-sm font-medium text-slate-700 block mb-1.5">Assign Technician(s) <span class="text-xs text-slate-500 font-normal">(select one or multiple — applied to all generated visits)</span></span>
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 bg-white rounded-xl border border-amber-200 p-3">
-          {% for t in techs %}
-          <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-            <input type="checkbox" name="technician_ids" value="{{ t.id }}" class="rounded border-slate-300 text-navy-800 focus:ring-navy-800">
-            <span>{{ t.name }} <span class="text-xs text-slate-400">({{ t.role|title }})</span></span>
-          </label>
-          {% else %}
-          <span class="text-xs text-slate-400 col-span-full">No technicians available.</span>
-          {% endfor %}
-        </div>
+        <span class="text-sm font-medium text-slate-700 block mb-1.5">Assign Technician(s)</span>
+        <details class="relative group">
+          <summary class="list-none cursor-pointer w-full px-3 py-2 text-sm rounded-xl border border-amber-200 bg-white flex items-center justify-between text-slate-700">
+            <span class="tech-dd-label">Select technician(s)…</span>
+            <span class="text-slate-400">▾</span>
+          </summary>
+          <div class="mt-1 bg-white rounded-xl border border-amber-200 shadow-lg p-2.5 max-h-52 overflow-y-auto space-y-1.5 z-30">
+            {% for t in techs %}
+            <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer hover:bg-slate-50 px-1.5 py-1 rounded">
+              <input type="checkbox" name="technician_ids" value="{{ t.id }}"
+                     onchange="var d=this.closest('details');var n=Array.from(d.querySelectorAll('input:checked')).map(function(i){return i.parentNode.textContent.trim();});d.querySelector('.tech-dd-label').textContent=n.length?n.join(', '):'Select technician(s)…';"
+                     class="rounded border-slate-300 text-navy-800 focus:ring-navy-800">
+              <span>{{ t.name }} <span class="text-xs text-slate-400">({{ t.role|title }})</span></span>
+            </label>
+            {% else %}
+            <span class="text-xs text-slate-400">No technicians available.</span>
+            {% endfor %}
+          </div>
+        </details>
       </div>
       <button class="sm:col-span-3 bg-green-600 text-white font-semibold py-2.5 rounded-xl hover:bg-green-500">✓ Activate &amp; generate visits</button>
     </form>
@@ -205,17 +213,24 @@
     </div>
     <form method="post" action="{{ url_for('admin.assign_contract_technicians', contract_id=c.id) }}" class="space-y-3">
       {% set assigned_ids = c.assigned_technicians|map(attribute='id')|list %}
-      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 bg-slate-50 rounded-xl border border-slate-200 p-3">
-        {% for t in techs %}
-        <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-          <input type="checkbox" name="technician_ids" value="{{ t.id }}" {{ 'checked' if t.id in assigned_ids }}
-                 class="rounded border-slate-300 text-navy-800 focus:ring-navy-800">
-          <span>{{ t.name }} <span class="text-xs text-slate-400">({{ t.role|title }})</span></span>
-        </label>
-        {% else %}
-        <span class="text-xs text-slate-400 col-span-full">No technicians available.</span>
-        {% endfor %}
-      </div>
+      <details class="relative group">
+        <summary class="list-none cursor-pointer w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white flex items-center justify-between text-slate-700">
+          <span class="tech-dd-label">{% if c.assigned_technicians %}{{ c.assigned_technicians|map(attribute='name')|join(', ') }}{% else %}Select technician(s)…{% endif %}</span>
+          <span class="text-slate-400">▾</span>
+        </summary>
+        <div class="mt-1 bg-white rounded-xl border border-slate-300 shadow-lg p-2.5 max-h-52 overflow-y-auto space-y-1.5 z-30">
+          {% for t in techs %}
+          <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer hover:bg-slate-50 px-1.5 py-1 rounded">
+            <input type="checkbox" name="technician_ids" value="{{ t.id }}" {{ 'checked' if t.id in assigned_ids }}
+                   onchange="var d=this.closest('details');var n=Array.from(d.querySelectorAll('input:checked')).map(function(i){return i.parentNode.textContent.trim();});d.querySelector('.tech-dd-label').textContent=n.length?n.join(', '):'Select technician(s)…';"
+                   class="rounded border-slate-300 text-navy-800 focus:ring-navy-800">
+            <span>{{ t.name }} <span class="text-xs text-slate-400">({{ t.role|title }})</span></span>
+          </label>
+          {% else %}
+          <span class="text-xs text-slate-400">No technicians available.</span>
+          {% endfor %}
+        </div>
+      </details>
       <div class="flex items-center justify-between flex-wrap gap-3">
         <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
           <input type="checkbox" name="apply_to_visits" value="1" checked class="rounded border-slate-300 text-navy-800">
@@ -455,15 +470,23 @@
         </div>
 
         <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">Assign Technician(s) <span class="font-normal text-slate-400">(select one or multiple)</span></label>
-          <div class="grid grid-cols-2 gap-1.5 max-h-36 overflow-y-auto bg-slate-50 border border-slate-200 rounded-lg p-2.5">
-            {% for t in techs %}
-            <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-              <input type="checkbox" name="technician_ids" value="{{ t.id }}" class="rounded border-slate-300 text-navy-800">
-              <span>{{ t.name }}</span>
-            </label>
-            {% endfor %}
-          </div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Assign Technician(s)</label>
+          <details class="relative group">
+            <summary class="list-none cursor-pointer w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white flex items-center justify-between text-slate-700">
+              <span class="tech-dd-label">Select technician(s)…</span>
+              <span class="text-slate-400">▾</span>
+            </summary>
+            <div class="mt-1 bg-white rounded-lg border border-slate-300 shadow-lg p-2.5 max-h-44 overflow-y-auto space-y-1.5 z-30">
+              {% for t in techs %}
+              <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer hover:bg-slate-50 px-1.5 py-1 rounded">
+                <input type="checkbox" name="technician_ids" value="{{ t.id }}"
+                       onchange="var d=this.closest('details');var n=Array.from(d.querySelectorAll('input:checked')).map(function(i){return i.parentNode.textContent.trim();});d.querySelector('.tech-dd-label').textContent=n.length?n.join(', '):'Select technician(s)…';"
+                       class="rounded border-slate-300 text-navy-800">
+                <span>{{ t.name }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </details>
         </div>
 
         <div>

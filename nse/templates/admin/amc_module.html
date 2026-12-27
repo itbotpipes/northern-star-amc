@@ -20,6 +20,11 @@
         %d-%b-%Y') }} &nbsp;|&nbsp; Real-time Database</p>
     </div>
     <div class="flex items-center gap-2">
+      {# ERP Sync paused for now
+      <form method="post" action="{{ url_for('admin.erp_sync_projects') }}" class="inline">
+        <button type="submit" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 hover:bg-emerald-600 text-white transition">Sync ERP Projects</button>
+      </form>
+      #}
       <a href="{{ url_for('admin.contracts') }}"
         class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 text-white transition">All
         Contracts</a>

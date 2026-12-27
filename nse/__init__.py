@@ -260,7 +260,7 @@ def create_app(config_class=Config, root=None):
                                 SELECT
                                   (SELECT COUNT(*) FROM support_tickets WHERE status IN ('open', 'acknowledged')) AS tkt,
                                   (SELECT COUNT(*) FROM contracts WHERE inspection_technician_id = :uid AND lead_stage IN ('new', 'inspection_scheduled')) AS lead,
-                                  (SELECT COUNT(*) FROM enquiries WHERE assigned_to_id = :uid AND status NOT IN ('closed', 'responded')) AS enq,
+                                  (SELECT COUNT(*) FROM enquiries WHERE assigned_to_id = :uid AND status IN ('assigned', 'site_visit_scheduled', 'site_visit_in_progress')) AS enq,
                                   (SELECT COUNT(*) FROM rework_items WHERE status = 'open') AS rwk
                             """), {"uid": uid}).first()
                         else:

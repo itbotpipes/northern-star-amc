@@ -43,6 +43,7 @@
           <th class="px-4 py-3 text-left">Quotation</th>
           <th class="px-4 py-3 text-left">Customer</th>
           <th class="px-4 py-3 text-left">Type</th>
+          <th class="px-4 py-3 text-left">For / Linked To</th>
           <th class="px-4 py-3 text-right">Amount</th>
           <th class="px-4 py-3 text-left">Status</th>
           <th class="px-4 py-3 text-left">Date</th>
@@ -58,15 +59,38 @@
             {% if sq.project_name %}<div class="text-xs text-ink-subtle">{{ sq.project_name }}</div>{% endif %}
           </td>
           <td class="px-4 py-3">{{ stype_chip(sq.service_type) }}</td>
+          <td class="px-4 py-3 text-xs">
+            {% if sq.inquiry_id %}
+              <a href="{{ url_for('admin.enquiry_detail', enq_id=sq.inquiry_id) }}" class="inline-flex items-center px-2 py-0.5 rounded-full font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:underline">
+                Enquiry ({{ 'ENQ-%04d'|format(sq.inquiry_id) }})
+              </a>
+            {% elif sq.contract_id %}
+              <a href="{{ url_for('admin.contract', contract_id=sq.contract_id) }}" class="inline-flex items-center px-2 py-0.5 rounded-full font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:underline">
+                AMC / Contract ({{ 'NSE-AMC-%04d'|format(sq.contract_id) }})
+              </a>
+            {% elif sq.service_request_id %}
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full font-semibold bg-amber-50 text-amber-800 border border-amber-200">Service Request</span>
+            {% elif sq.refill_order_id %}
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full font-semibold bg-sky-50 text-sky-700 border border-sky-200">Refill Order</span>
+            {% else %}
+              <span class="text-slate-500">Standalone ({{ sq.service_type|upper }})</span>
+            {% endif %}
+          </td>
           <td class="px-4 py-3 text-right font-semibold text-ink">{{ sq.grand_total|rupees }}</td>
           <td class="px-4 py-3">{{ sq_badge(sq.status) }}</td>
           <td class="px-4 py-3 text-ink-subtle">{{ sq.created_at.strftime('%d %b %Y') }}</td>
           <td class="px-4 py-3 text-right">
-            <a href="{{ url_for('sq.detail_quotation', sq_id=sq.id) }}" class="text-primary text-xs font-medium hover:underline">View →</a>
+            {% if sq.inquiry_id %}
+              <a href="{{ url_for('admin.enquiry_detail', enq_id=sq.inquiry_id) }}" class="text-primary text-xs font-medium hover:underline">Open Enquiry →</a>
+            {% elif sq.contract_id %}
+              <a href="{{ url_for('admin.contract', contract_id=sq.contract_id) }}" class="text-primary text-xs font-medium hover:underline">Open AMC / Contract →</a>
+            {% else %}
+              <a href="{{ url_for('sq.detail_quotation', sq_id=sq.id) }}" class="text-primary text-xs font-medium hover:underline">View →</a>
+            {% endif %}
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="7" class="px-4 py-10 text-center text-ink-subtle">No quotations yet. <a href="{{ url_for('sq.new_quotation') }}" class="text-primary font-medium">Create one →</a></td></tr>
+        <tr><td colspan="8" class="px-4 py-10 text-center text-ink-subtle">No quotations yet. <a href="{{ url_for('sq.new_quotation') }}" class="text-primary font-medium">Create one →</a></td></tr>
         {% endfor %}
       </tbody>
     </table>

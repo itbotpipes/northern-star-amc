@@ -10,6 +10,13 @@
     </div>
     {% if not is_pure_tech %}
     <div class="flex items-center gap-2">
+      {# ERP Sync paused for now
+      {% if current_user.is_manager %}
+      <form method="post" action="{{ url_for('admin.erp_sync_leads') }}" class="inline">
+        <button type="submit" class="btn text-sm bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs">Sync ERP Leads</button>
+      </form>
+      {% endif %}
+      #}
       <button type="button" onclick="openNewLead('amc')" class="btn btn-secondary text-sm shadow-2xs">+ Request New AMC</button>
       <button type="button" onclick="openNewLead('enquiry')" class="btn btn-secondary text-sm shadow-2xs">+ New Enquiry</button>
       <button type="button" onclick="openNewLead('inspection')" class="btn btn-secondary text-sm shadow-2xs">+ Site Inspection</button>
@@ -174,7 +181,11 @@
         <thead class="bg-slate-50 text-xs uppercase text-ink-subtle border-b border-hairline font-semibold">
           <tr>
             <th class="px-4 py-2.5 text-left">Reference</th>
-            <th class="px-4 py-2.5 text-left">Client / Site</th>
+            <th class="px-4 py-2.5 text-left">Company / Site</th>
+            <th class="px-4 py-2.5 text-left">Contact Person</th>
+            <th class="px-4 py-2.5 text-left">Phone / Email</th>
+            <th class="px-4 py-2.5 text-left">Address</th>
+            <th class="px-4 py-2.5 text-left">ERP Status / Source</th>
             <th class="px-4 py-2.5 text-left">Category</th>
             <th class="px-4 py-2.5 text-left">Stage</th>
             <th class="px-4 py-2.5 text-left">Inspection Date</th>
@@ -195,17 +206,26 @@
               {% else %}
               <span class="block text-[10px] text-slate-400 font-sans font-normal">AMC Contract</span>
               {% endif %}
-            </td>
-            <td class="px-4 py-3">
-              <div class="font-semibold text-ink">{{ l.client_name }}</div>
-              <div class="text-xs text-ink-subtle truncate max-w-xs">{{ l.site_desc }}</div>
-              {% if l.phone %}
-              <div class="text-[11px] text-slate-500 font-mono mt-0.5">{{ l.phone }}</div>
+              {% if l.erp_id %}
+              <span class="inline-block text-[10px] font-sans font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded mt-0.5">ERP #{{ l.erp_id }}</span>
               {% endif %}
+            </td>
+            <td class="px-4 py-3 font-semibold text-ink max-w-[200px] truncate">{{ l.site_desc or '—' }}</td>
+            <td class="px-4 py-3">
+              <div class="font-medium text-ink">{{ l.client_name }}</div>
               {% if l.is_handover and l.spoc_name %}
               <div class="text-[11px] text-blue-700 font-medium mt-0.5">SPOC: {{ l.spoc_name }}{% if l.spoc_role %} ({{ l.spoc_role }}){% endif %}{% if l.spoc_phone %} · {{ l.spoc_phone }}{% endif %}</div>
               {% endif %}
             </td>
+            <td class="px-4 py-3 text-xs font-mono text-slate-700 whitespace-nowrap">
+              <div>{{ l.phone or '—' }}</div>
+              {% if l.email %}<div class="text-[11px] text-slate-500 font-sans">{{ l.email }}</div>{% endif %}
+            </td>
+            <td class="px-4 py-3 text-xs text-slate-600 max-w-[220px]">
+              <div class="truncate">{{ l.address or '—' }}</div>
+              {% if l.maps_url %}<a href="{{ l.maps_url }}" target="_blank" class="text-[11px] text-primary underline">Open Map</a>{% endif %}
+            </td>
+            <td class="px-4 py-3 text-xs text-indigo-700 font-medium max-w-[200px] truncate">{{ l.problem_description or '—' }}</td>
             <td class="px-4 py-3">
               {% if l.category == 'amc' %}
               <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
@@ -386,7 +406,6 @@ function clearSearch() {
   document.getElementById('clearSearchBtn').classList.add('hidden');
   applyFilters();
 }
-
 function applyFilters() {
   var rows = document.querySelectorAll('#leadsTableBody tr.lead-row');
   var visibleCount = 0;
@@ -416,6 +435,11 @@ function applyFilters() {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+  var catParam = new URLSearchParams(window.location.search).get('category');
+  if (catParam) {
+    var btn = document.querySelector('.cat-filter[data-cat="' + catParam + '"]') || null;
+    filterCategory(catParam, btn);
+  }
   var searchInput = document.getElementById('leadSearchInput');
   var clearBtn = document.getElementById('clearSearchBtn');
 

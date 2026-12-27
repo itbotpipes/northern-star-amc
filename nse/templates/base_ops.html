@@ -109,29 +109,35 @@
         Analytics
       </a>
 
-      <div class="snav-section">Operations</div>
-      <a href="{{ url_for('admin.leads') }}" class="snav {{ 'active' if _ep in ('admin.leads','admin.lead_detail','admin.lead_decide','admin.schedule_inspection') }}">
+      {% set _lead_cat = request.args.get('category', '') %}
+      {% set _sq_linked = request.args.get('linked', '') %}
+      <div class="snav-section">Enquiries</div>
+      <a href="{{ url_for('admin.leads', category='enquiry') }}" class="snav {{ 'active' if _ep == 'admin.leads' and _lead_cat == 'enquiry' }}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 5v14M5 12h14"/></svg>
-        <span style="flex:1;">Leads</span>
-        {% if open_lead_count %}<span style="background:#f59e0b;color:#18181b;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;">{{ open_lead_count }}</span>{% endif %}
+        <span style="flex:1;">Enquiry Leads</span>
       </a>
       <a href="{{ url_for('admin.enquiries') }}" class="snav {{ 'active' if _ep in ('admin.enquiries', 'admin.enquiry_detail', 'admin.enquiry_new', 'admin.enquiry_checklist') }}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
-        <span style="flex:1;">Enquiry</span>
+        <span style="flex:1;">Enquiries</span>
         {% if open_enquiry_count %}<span style="background:#f59e0b;color:#18181b;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;">{{ open_enquiry_count }}</span>{% endif %}
       </a>
-      <a href="{{ url_for('admin.inspection_requests') }}" class="snav {{ 'active' if _ep == 'admin.inspection_requests' }}">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
-        <span style="flex:1;">Inspection Requests</span>
+      <a href="{{ url_for('sq.list_quotations', linked='enquiry') }}" class="snav {{ 'active' if _ep == 'sq.list_quotations' and _sq_linked == 'enquiry' }}">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 3h16v18l-4-3-4 3-4-3-4 3z"/><path d="M8 8h8M8 12h5"/></svg>
+        <span style="flex:1;">Enquiry Quotations</span>
+      </a>
+
+      <div class="snav-section">AMC</div>
+      <a href="{{ url_for('admin.leads', category='amc') }}" class="snav {{ 'active' if _ep == 'admin.leads' and _lead_cat == 'amc' }}">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 5v14M5 12h14"/></svg>
+        <span style="flex:1;">AMC Leads</span>
       </a>
       <a href="{{ url_for('admin.amc_requests') }}" class="snav {{ 'active' if _ep == 'admin.amc_requests' }}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
         <span style="flex:1;">AMC Requests</span>
       </a>
-      <a href="{{ url_for('sq.list_quotations') }}" class="snav {{ 'active' if _ep in ('sq.list_quotations','sq.detail_quotation','sq.new_quotation','sq.edit_quotation') }}">
+      <a href="{{ url_for('sq.list_quotations', linked='amc') }}" class="snav {{ 'active' if _ep == 'sq.list_quotations' and _sq_linked == 'amc' }}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 3h16v18l-4-3-4 3-4-3-4 3z"/><path d="M8 8h8M8 12h5"/></svg>
-        <span style="flex:1;">Quotations</span>
-        {% if sq_action_count %}<span style="background:#f59e0b;color:#18181b;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;">{{ sq_action_count }}</span>{% endif %}
+        <span style="flex:1;">AMC Quotations</span>
       </a>
       <a href="{{ url_for('admin.contracts') }}" class="snav {{ 'active' if _ep in ('admin.contracts','admin.contract','admin.activate_contract') }}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h4"/></svg>
@@ -140,13 +146,43 @@
       {% if current_user.is_manager %}
       <a href="{{ url_for('admin.amc_module') }}" class="snav {{ 'active' if _ep == 'admin.amc_module' }}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
-        AMC
+        AMC Sheet
       </a>
       <a href="{{ url_for('admin.renewals') }}" class="snav {{ 'active' if _ep in ('admin.renewals','admin.renew_contract') }}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0114.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0020.5 15"/></svg>
         <span style="flex:1;">Renewals</span>
         {% if renewal_reminder_count %}<span style="background:#d23f3f;color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;">{{ renewal_reminder_count }}</span>{% endif %}
       </a>
+      {% endif %}
+
+      <div class="snav-section">Inspections</div>
+      <a href="{{ url_for('admin.leads', category='inspection') }}" class="snav {{ 'active' if _ep == 'admin.leads' and _lead_cat == 'inspection' }}">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 5v14M5 12h14"/></svg>
+        <span style="flex:1;">Inspection Leads</span>
+      </a>
+      <a href="{{ url_for('admin.inspection_requests') }}" class="snav {{ 'active' if _ep == 'admin.inspection_requests' }}">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
+        <span style="flex:1;">Inspection Requests</span>
+      </a>
+
+      <div class="snav-section">Operations</div>
+      <a href="{{ url_for('admin.leads') }}" class="snav {{ 'active' if (_ep == 'admin.leads' and not _lead_cat) or _ep in ('admin.lead_detail','admin.lead_decide','admin.schedule_inspection') }}">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 5v14M5 12h14"/></svg>
+        <span style="flex:1;">All Leads</span>
+        {% if open_lead_count %}<span style="background:#f59e0b;color:#18181b;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;">{{ open_lead_count }}</span>{% endif %}
+      </a>
+      <a href="{{ url_for('sq.list_quotations') }}" class="snav {{ 'active' if (_ep == 'sq.list_quotations' and not _sq_linked) or _ep in ('sq.detail_quotation','sq.new_quotation','sq.edit_quotation') }}">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 3h16v18l-4-3-4 3-4-3-4 3z"/><path d="M8 8h8M8 12h5"/></svg>
+        <span style="flex:1;">Quotations</span>
+        {% if sq_action_count %}<span style="background:#f59e0b;color:#18181b;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;">{{ sq_action_count }}</span>{% endif %}
+      </a>
+      {% if current_user.is_manager %}
+      {# ERP Data paused for now
+      <a href="{{ url_for('admin.erp_data') }}" class="snav {{ 'active' if _ep == 'admin.erp_data' }}">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+        ERP Data
+      </a>
+      #}
       <a href="{{ url_for('admin.reminders') }}" class="snav {{ 'active' if _ep == 'admin.reminders' }}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>
         <span style="flex:1;">Reminders</span>
@@ -190,7 +226,7 @@
       <div class="snav-section">Operations</div>
       <a href="{{ url_for('admin.enquiries') }}" class="snav {{ 'active' if _ep in ('admin.enquiries', 'admin.enquiry_detail', 'admin.enquiry_new', 'admin.enquiry_checklist') }}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
-        <span style="flex:1;">Enquiries</span>
+        <span style="flex:1;">Enquiry Visit</span>
         {% if open_enquiry_count %}<span style="background:#f59e0b;color:#18181b;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;">{{ open_enquiry_count }}</span>{% endif %}
       </a>
       <a href="{{ url_for('admin.requests_list') }}" class="snav {{ 'active' if _ep in ('admin.requests_list','admin.service_request') }}">
@@ -322,13 +358,15 @@
     <div class="nse-ops-flash" style="padding:0 24px;">
       {% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}
       {% set ns_flash = namespace(chime=false) %}
-      <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px;">
+      <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px;" data-nse-flash-wrap>
       {% for category, msg in messages %}
       {% set cat = category.replace('_chime','') %}{% if '_chime' in category %}{% set ns_flash.chime = true %}{% endif %}
       {% set fc = {'success':'#e7f4ec','warning':'#fbf0dc','danger':'#fdecea','error':'#fdecea','info':'#eef1fb'}.get(cat,'#f1f0ee') %}
       {% set ft = {'success':'#17864a','warning':'#b45309','danger':'#d23f3f','error':'#d23f3f','info':'#2f6fed'}.get(cat,'#4a4b52') %}
-      <div {% if ns_flash.chime %}data-nse-chime{% endif %} style="background:{{ fc }};color:{{ ft }};border-radius:8px;padding:10px 14px;font-size:13px;font-weight:550;">{{ msg }}</div>
-      {% endfor %}</div>{% endif %}{% endwith %}
+      <div {% if ns_flash.chime %}data-nse-chime{% endif %} style="background:{{ fc }};color:{{ ft }};border-radius:8px;padding:10px 14px;font-size:13px;font-weight:550;transition:opacity .4s ease;">{{ msg }}</div>
+      {% endfor %}</div>
+      <script>setTimeout(function(){document.querySelectorAll('[data-nse-flash-wrap]').forEach(function(w){w.style.transition='opacity .4s ease';w.style.opacity='0';setTimeout(function(){w.remove();},420);});},4000);</script>
+      {% endif %}{% endwith %}
     </div>
 
     <!-- Page content -->
@@ -443,5 +481,85 @@ function dismissOpsNotifModal() {
   document.addEventListener('DOMContentLoaded',function(){if(!!document.querySelector('[data-nse-chime]')||new URLSearchParams(window.location.search).get('chime')==='1')nseChime();});
 </script>
 <script src="{{ url_for('static', filename='js/live_notifications.js') }}" defer></script>
+<script>
+(function(){
+  var cache = {};
+  function fetchAvail(dateStr, cb){
+    if (!dateStr) return cb(null);
+    if (cache[dateStr]) return cb(cache[dateStr]);
+    fetch('{{ url_for("admin.api_technician_availability") }}?date=' + encodeURIComponent(dateStr))
+      .then(function(r){ return r.json(); })
+      .then(function(d){ if (d && d.ok){ cache[dateStr] = d.schedule || {}; cb(cache[dateStr]); } else cb(null); })
+      .catch(function(){ cb(null); });
+  }
+  function wireForm(form){
+    var dateEl = form.querySelector('input[type="date"]');
+    var techSel = form.querySelector('select[name="technician_id"], select[name="assigned_to_id"], select[name="technician_ids"]');
+    var techChecks = form.querySelectorAll('input[type="checkbox"][name="technician_ids"], input[type="checkbox"][name="technician_id"]');
+    if (!dateEl || (!techSel && !techChecks.length)) return;
+    var anchor = techSel || techChecks[0].closest('details') || techChecks[0].closest('div');
+    var badge = document.createElement('div');
+    badge.className = 'mt-1.5 text-[11px] font-medium hidden rounded-lg px-2.5 py-1.5';
+    anchor.parentNode.insertBefore(badge, anchor.nextSibling);
+
+    function refresh(){
+      var d = dateEl.value;
+      if (!d){ badge.classList.add('hidden'); return; }
+      fetchAvail(d, function(sched){
+        if (!sched){ badge.classList.add('hidden'); return; }
+        if (techSel){
+          Array.from(techSel.options).forEach(function(opt){
+            if (!opt.value) return;
+            if (!opt.dataset.baseLabel) opt.dataset.baseLabel = opt.textContent;
+            var items = sched[opt.value] || [];
+            opt.textContent = items.length ? (opt.dataset.baseLabel + ' [Busy: ' + items.length + ']') : (opt.dataset.baseLabel + ' [Free]');
+          });
+        }
+        var selectedIds = [];
+        if (techSel){
+          Array.from(techSel.selectedOptions).forEach(function(o){ if (o.value) selectedIds.push({id: o.value, name: o.dataset.baseLabel || o.textContent}); });
+        }
+        techChecks.forEach(function(cb){
+          if (cb.checked){
+            var lbl = cb.closest('label') ? cb.closest('label').textContent.trim() : ('Tech #' + cb.value);
+            selectedIds.push({id: cb.value, name: lbl});
+          }
+        });
+        if (!selectedIds.length){ badge.classList.add('hidden'); return; }
+        var conflicts = [];
+        var freeNames = [];
+        selectedIds.forEach(function(t){
+          var items = sched[t.id] || [];
+          if (items.length){
+            var desc = items.map(function(it){ return it.ref + ' (' + it.time + ' · ' + it.kind + ')'; }).join(', ');
+            conflicts.push(t.name + ': ' + desc);
+          } else {
+            freeNames.push(t.name);
+          }
+        });
+        badge.classList.remove('hidden');
+        if (conflicts.length){
+          badge.style.background = '#fef3c7';
+          badge.style.color = '#92400e';
+          badge.style.border = '1px solid #fcd34d';
+          badge.textContent = '⚠ Already scheduled on ' + d + ' — ' + conflicts.join(' | ');
+        } else {
+          badge.style.background = '#dcfce7';
+          badge.style.color = '#166534';
+          badge.style.border = '1px solid #86efac';
+          badge.textContent = '✓ ' + freeNames.join(', ') + ' — Free on ' + d;
+        }
+      });
+    }
+    dateEl.addEventListener('change', refresh);
+    if (techSel) techSel.addEventListener('change', refresh);
+    techChecks.forEach(function(cb){ cb.addEventListener('change', refresh); });
+    if (dateEl.value) refresh();
+  }
+  document.addEventListener('DOMContentLoaded', function(){
+    document.querySelectorAll('form').forEach(wireForm);
+  });
+})();
+</script>
 {% block scripts %}{% endblock %}
 {% endblock body %}
