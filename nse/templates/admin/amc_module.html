@@ -47,6 +47,7 @@
       ('nse_amc', 'NSE AMC Sheet'),
     ] %}
     {% for key, label in sheet_tabs %}
+    {% if key != 'nse_amc' %}
     <a href="{{ url_for('admin.amc_module', tab=key) }}"
        class="px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap -mb-px {{ 'border-primary text-primary bg-blue-50/50' if active_tab == key else 'border-transparent text-ink-subtle hover:text-ink hover:border-slate-300' }}">
       {{ label }}
@@ -58,6 +59,7 @@
       <span class="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-600 text-white">{{ renewals_30_count }}</span>
       {% endif %}
     </a>
+    {% endif %}
     {% endfor %}
   </nav>
 

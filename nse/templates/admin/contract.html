@@ -2,40 +2,80 @@
 {% from "_macros.html" import status_badge, refill_badge %}
 {% block title %}{{ c.reference }} — Ops Console{% endblock %}
 {% block content %}
-<section class="max-w-5xl mx-auto px-4 py-10">
-  <a href="{{ url_for('admin.contracts') }}" class="text-sm text-slate-500 hover:text-navy-700">← Contracts</a>
+<section class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+  <!-- Breadcrumb -->
+  <div class="flex items-center gap-2 text-xs text-ink-subtle">
+    <a href="{{ url_for('admin.dashboard') }}" class="hover:text-ink">Operations Console</a>
+    <span class="text-ink-tertiary">/</span>
+    <a href="{{ url_for('admin.contracts') }}" class="hover:text-ink">Contracts</a>
+    <span class="text-ink-tertiary">/</span>
+    <span class="text-ink-muted font-mono">{{ c.reference }}</span>
+  </div>
 
-  <!-- Header -->
-  <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 mt-3">
-    <div class="flex items-start justify-between flex-wrap gap-3">
-      <div>
-        <h1 class="text-2xl font-extrabold text-navy-800">{{ c.reference }} {{ status_badge(c.status) }}</h1>
-        <p class="text-slate-600 mt-1">{{ c.applicant_name or (c.customer.name if c.customer) }} · {{ c.applicant_phone|privacy_phone }}{% if c.applicant_email and can_see_customer_contact %} · {{ c.applicant_email|privacy_email }}{% endif %}</p>
-        <p class="text-sm text-slate-500">{{ c.plan.name if c.plan else 'Custom plan' }} · {{ c.property_type or '' }}</p>
-        {% if c.site_address %}<p class="text-sm text-slate-500">{{ c.site_address }}{% if c.area %}, {{ c.area }}{% endif %}</p>{% endif %}
-        {% if c.application_notes %}<p class="text-sm text-slate-600 mt-2 bg-slate-50 rounded-lg p-3">{{ c.application_notes }}</p>{% endif %}
-        {% if c.voice_note %}
-        {% set is_vn_audio = c.voice_note.lower().endswith(('.webm', '.wav', '.mp3', '.ogg', '.m4a', '.aac', '.mp4')) or 'uploads/' in c.voice_note or 'blob.vercel' in c.voice_note or 'supabase' in c.voice_note or c.voice_note.startswith('http') %}
-        <div class="mt-2 flex flex-col gap-2 bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm">
-          <div class="flex items-center gap-2">
-            <svg class="w-4 h-4 text-blue-600 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 1 3 3v7a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3M8 22h8"/></svg>
-            <span class="font-semibold text-blue-900">Customer Voice Note:</span>
-          </div>
-          {% if is_vn_audio %}
-          <div class="flex items-center gap-3">
-            <audio controls preload="metadata" class="w-full h-8" src="{{ c.voice_note|upload_url }}"></audio>
-            <a href="{{ c.voice_note|upload_url }}" download class="text-xs text-blue-700 underline whitespace-nowrap">Download</a>
-          </div>
-          {% else %}
-          <span class="text-blue-700 italic">{{ c.voice_note }}</span>
+  <!-- Header Card -->
+  <div class="card p-6">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="space-y-1.5">
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <h1 class="mono text-2xl font-extrabold text-navy-900 tracking-tight">{{ c.reference }}</h1>
+          {{ status_badge(c.status) }}
+          {% if c.plan %}<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">{{ c.plan.name }}</span>{% endif %}
+          {% if c.property_type %}<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700">{{ c.property_type }}</span>{% endif %}
+          {% if c.erp_id %}<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">ERP #{{ c.erp_id }}</span>{% endif %}
+        </div>
+        <div class="text-base font-bold text-ink">{{ c.site_name or c.applicant_name or (c.customer.name if c.customer else 'AMC Contract') }}</div>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
+          <span>👤 {{ c.applicant_name or (c.customer.name if c.customer else '—') }}</span>
+          <span>📞 {{ c.applicant_phone|privacy_phone }}</span>
+          {% if c.applicant_email and can_see_customer_contact %}<span>✉️ {{ c.applicant_email|privacy_email }}</span>{% endif %}
+          {% if c.site_address or c.area %}
+          <span>📍 {{ c.site_address or '' }}{% if c.area %}, {{ c.area }}{% endif %}</span>
+          {% endif %}
+          {% if c.latitude and c.longitude %}
+          <a href="https://www.google.com/maps?q={{ c.latitude }},{{ c.longitude }}" target="_blank" class="text-primary font-semibold hover:underline">Open Map ↗</a>
           {% endif %}
         </div>
-        {% endif %}
+      </div>
+
+      <!-- Quick KPI Summary -->
+      <div class="grid grid-cols-3 gap-2.5 text-center shrink-0">
+        <div class="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="text-[10px] font-bold uppercase text-ink-subtle">Value</div>
+          <div class="text-sm font-extrabold text-navy-900">{{ c.price|rupees if c.price else '—' }}</div>
+        </div>
+        <div class="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="text-[10px] font-bold uppercase text-ink-subtle">Visits</div>
+          <div class="text-sm font-extrabold text-emerald-700">{{ c.completed_visits }}/{{ c.total_visits }}</div>
+        </div>
+        <div class="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="text-[10px] font-bold uppercase text-ink-subtle">Payment</div>
+          <div class="text-sm font-extrabold {{ 'text-emerald-700' if c.payment_status == 'paid' else 'text-amber-600' }}">{{ (c.payment_status or 'pending')|title }}</div>
+        </div>
       </div>
     </div>
-    {% set photos = c|attr('id') and attachments %}
+
+    {% if c.application_notes %}
+    <div class="text-xs text-slate-700 mt-4 bg-slate-50 border border-slate-200 rounded-xl p-3.5">{{ c.application_notes }}</div>
+    {% endif %}
+    {% if c.voice_note %}
+    {% set is_vn_audio = c.voice_note.lower().endswith(('.webm', '.wav', '.mp3', '.ogg', '.m4a', '.aac', '.mp4')) or 'uploads/' in c.voice_note or 'blob.vercel' in c.voice_note or 'supabase' in c.voice_note or c.voice_note.startswith('http') %}
+    <div class="mt-3 flex flex-col gap-2 bg-blue-50 border border-blue-200 rounded-xl p-3.5 text-sm">
+      <div class="flex items-center gap-2">
+        <svg class="w-4 h-4 text-blue-600 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 1 3 3v7a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3M8 22h8"/></svg>
+        <span class="font-semibold text-blue-900">Customer Voice Note:</span>
+      </div>
+      {% if is_vn_audio %}
+      <div class="flex items-center gap-3">
+        <audio controls preload="metadata" class="w-full h-8" src="{{ c.voice_note|upload_url }}"></audio>
+        <a href="{{ c.voice_note|upload_url }}" download class="text-xs text-blue-700 underline whitespace-nowrap">Download</a>
+      </div>
+      {% else %}
+      <span class="text-blue-700 italic">{{ c.voice_note }}</span>
+      {% endif %}
+    </div>
+    {% endif %}
     {% if attachments %}
-    <div class="mt-4 grid grid-cols-4 sm:grid-cols-6 gap-2">
+    <div class="mt-4 grid grid-cols-4 sm:grid-cols-6 gap-2.5">
       {% for a in attachments %}
       {% if a.attachment_type == 'video' %}
       <a href="{{ a.file_path|upload_url }}" target="_blank" class="relative block">
@@ -58,27 +98,28 @@
   {% set q = c.amc_quote %}
   {# ── Linked AMC quotation status (gates activation) ───────────────────── #}
   {% if q %}
-  {% set qcolor = {'accepted':'green','negotiation_requested':'amber','rejected':'red'}.get(q.status,'blue') %}
-  <div class="rounded-2xl p-5 mt-5 border bg-{{ qcolor }}-50 border-{{ qcolor }}-200">
+  {% set qbox = {'accepted':'bg-emerald-50 border-emerald-200 text-emerald-900','negotiation_requested':'bg-amber-50 border-amber-200 text-amber-900','rejected':'bg-rose-50 border-rose-200 text-rose-900'}.get(q.status,'bg-blue-50 border-blue-200 text-blue-900') %}
+  {% set qbtn = {'accepted':'bg-emerald-700','negotiation_requested':'bg-amber-700','rejected':'bg-rose-700'}.get(q.status,'bg-blue-700') %}
+  <div class="rounded-2xl p-5 border {{ qbox }}">
     <div class="flex items-start justify-between flex-wrap gap-3">
       <div>
         <div class="flex items-center gap-2">
-          <span class="font-bold text-{{ qcolor }}-800">Quotation {{ q.reference }}</span>
-          <span class="text-xs px-2 py-0.5 rounded-full bg-{{ qcolor }}-100 text-{{ qcolor }}-800 font-medium">{{ q.status_label }}</span>
+          <span class="font-bold">Quotation {{ q.reference }}</span>
+          <span class="text-xs px-2 py-0.5 rounded-full bg-white/80 font-semibold border border-current/20">{{ q.status_label }}</span>
         </div>
-        <p class="text-sm text-{{ qcolor }}-700 mt-1">
+        <p class="text-sm mt-1 opacity-90">
           {% if q.status == 'accepted' %}Client accepted ₹{{ '{:,.0f}'.format(q.grand_total) }} (incl. GST). Price is locked below — activate to generate visits.
           {% elif q.status == 'negotiation_requested' %}Client requested a negotiation. Revise &amp; re-send the quote, then wait for their acceptance before activating.
           {% elif q.status == 'rejected' %}Client rejected this quotation. Activation is blocked until a new quote is accepted.
           {% else %}Waiting for the client to accept the price. Activation unlocks once they accept.{% endif %}
         </p>
         {% if q.negotiation_note %}
-        <div class="mt-2 text-sm bg-white/60 rounded-lg p-3 border border-{{ qcolor }}-200">
-          <span class="font-medium text-{{ qcolor }}-800">Client note:</span> <span class="text-{{ qcolor }}-700">{{ q.negotiation_note }}</span>
+        <div class="mt-2 text-sm bg-white/70 rounded-lg p-3 border border-current/15">
+          <span class="font-medium">Client note:</span> <span>{{ q.negotiation_note }}</span>
         </div>
         {% endif %}
       </div>
-      <a href="{{ url_for('sq.detail_quotation', sq_id=q.id) }}" class="text-sm bg-{{ qcolor }}-700 text-white px-3 py-1.5 rounded-lg hover:opacity-90 whitespace-nowrap">Review quotation →</a>
+      <a href="{{ url_for('sq.detail_quotation', sq_id=q.id) }}" class="text-xs font-bold {{ qbtn }} text-white px-3.5 py-2 rounded-xl hover:opacity-90 whitespace-nowrap shadow-xs">Review quotation →</a>
     </div>
   </div>
   {% endif %}
@@ -344,10 +385,27 @@
       </div>
       {% if v.status not in ('completed','cancelled') %}
       <form method="post" action="{{ url_for('admin.reschedule_visit', visit_id=v.id) }}" class="flex flex-wrap items-center gap-2 mt-2 pt-2 border-t border-slate-100">
-        <span class="text-xs text-slate-500">Reschedule:</span>
+        <input type="hidden" name="technicians_submitted" value="1">
+        {% set v_tids = v.assigned_technician_ids %}
+        <details class="relative group">
+          <summary class="list-none cursor-pointer px-2.5 py-1 text-xs rounded border border-slate-300 bg-white flex items-center gap-1.5 text-slate-700 whitespace-nowrap">
+            <span class="tech-dd-label">{% if v.assigned_technicians %}{{ v.assigned_technicians|map(attribute='name')|join(', ') }}{% else %}Assign Tech(s)…{% endif %}</span>
+            <span class="text-slate-400">▾</span>
+          </summary>
+          <div class="absolute left-0 mt-1 w-56 bg-white rounded-lg border border-slate-300 shadow-lg p-2 max-h-48 overflow-y-auto space-y-1 z-30">
+            {% for t in techs %}
+            <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer hover:bg-slate-50 px-1.5 py-1 rounded">
+              <input type="checkbox" name="technician_ids" value="{{ t.id }}" {{ 'checked' if t.id in v_tids }}
+                     onchange="var d=this.closest('details');var n=Array.from(d.querySelectorAll('input:checked')).map(function(i){return i.parentNode.textContent.trim();});d.querySelector('.tech-dd-label').textContent=n.length?n.join(', '):'Assign Tech(s)…';"
+                     class="rounded border-slate-300 text-navy-800">
+              <span>{{ t.name }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </details>
         <input type="date" name="scheduled_date" min="{{ today.isoformat() }}" value="{{ v.scheduled_date.isoformat() if v.scheduled_date }}" class="px-2 py-1 rounded border border-slate-300 text-xs">
         <input type="time" name="scheduled_time" value="{{ v.scheduled_time or '' }}" title="Exact visit time" class="px-2 py-1 rounded border border-slate-300 text-xs">
-        <input type="text" name="technician_note" value="{{ v.technician_note or '' }}" placeholder="Note to technician (instructions / parts)..." class="flex-1 min-w-[200px] px-2.5 py-1 rounded border border-slate-300 text-xs">
+        <input type="text" name="technician_note" value="{{ v.technician_note or '' }}" placeholder="Note to technician (instructions / parts)..." class="flex-1 min-w-[180px] px-2.5 py-1 rounded border border-slate-300 text-xs">
         <button class="bg-navy-800 text-white px-2.5 py-1 rounded text-xs hover:bg-navy-700 cursor-pointer">Save</button>
       </form>
       {% elif v.technician_note %}

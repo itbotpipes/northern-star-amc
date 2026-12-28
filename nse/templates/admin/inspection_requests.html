@@ -25,6 +25,19 @@
         </tr>
       </thead>
       <tbody>
+        {% for e in enq_items %}
+        <tr class="border-t border-slate-100 hover:bg-slate-50 cursor-pointer" onclick="location.href='{{ url_for('admin.enquiry_detail', enq_id=e.id) }}'">
+          <td class="px-4 py-2.5 font-mono font-semibold text-navy-800">{{ e.ref_code }}</td>
+          <td class="px-4 py-2.5">
+            <div class="font-medium text-navy-900">{{ e.subject or e.service_requirement or e.name }}</div>
+            <div class="text-xs text-slate-400">{{ e.name }}{% if e.phone %} · {{ e.phone }}{% endif %}</div>
+          </td>
+          <td class="px-4 py-2.5 text-slate-600">{{ e.area or e.city or '—' }}</td>
+          <td class="px-4 py-2.5 text-slate-600">{{ e.visit_scheduled_date|datefmt if e.visit_scheduled_date else 'Not scheduled' }}</td>
+          <td class="px-4 py-2.5 text-slate-600">{{ e.assigned_to.name if e.assigned_to else 'Unassigned' }}</td>
+          <td class="px-4 py-2.5">{{ status_badge(e.status) }}</td>
+        </tr>
+        {% endfor %}
         {% for c in items %}
         <tr class="border-t border-slate-100 hover:bg-slate-50 cursor-pointer" onclick="location.href='{{ url_for('admin.lead_detail', lead_id=c.id) }}'">
           <td class="px-4 py-2.5 font-semibold text-navy-800">{{ c.reference }}</td>
@@ -37,9 +50,10 @@
           <td class="px-4 py-2.5 text-slate-600">{{ c.inspection_technician.name if c.inspection_technician else 'Unassigned' }}</td>
           <td class="px-4 py-2.5">{{ status_badge(c.lead_stage or c.status) }}</td>
         </tr>
-        {% else %}
-        <tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">No inspection requests found.</td></tr>
         {% endfor %}
+        {% if not enq_items and not items %}
+        <tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">No inspection requests found.</td></tr>
+        {% endif %}
       </tbody>
     </table>
   </div>

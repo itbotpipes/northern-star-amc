@@ -97,12 +97,14 @@
   {% endif %}
 
   <form method="post" enctype="multipart/form-data" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 mt-4 space-y-5">
+    {% set is_pure_tech = current_user.is_technician and not (current_user.is_manager or current_user.is_admin) %}
     <div class="grid sm:grid-cols-3 gap-3">
       <label class="block"><span class="text-sm font-medium text-slate-700">Status</span>
         <select name="status" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300">
           {% for s in ['scheduled','in_progress','completed','cancelled'] %}
           <option value="{{ s }}" {{ 'selected' if v.status==s }}>{{ s.replace('_',' ')|title }}</option>{% endfor %}
         </select></label>
+      {% if not is_pure_tech %}
       <label class="block"><span class="text-sm font-medium text-slate-700">Scheduled date</span>
         <input type="date" name="scheduled_date" min="{{ today.isoformat() }}" value="{{ v.scheduled_date.isoformat() if v.scheduled_date }}" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300"></label>
       <label class="block"><span class="text-sm font-medium text-slate-700">Scheduled time</span>
@@ -128,6 +130,16 @@
           </div>
         </details>
       </div>
+      {% else %}
+      <div class="block">
+        <span class="text-sm font-medium text-slate-700">Scheduled date</span>
+        <div class="mt-1 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm text-slate-700">{{ v.scheduled_date|datefmt if v.scheduled_date else '—' }}</div>
+      </div>
+      <div class="block">
+        <span class="text-sm font-medium text-slate-700">Scheduled time</span>
+        <div class="mt-1 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm text-slate-700">{{ v.scheduled_time_label or 'Anytime' }}</div>
+      </div>
+      {% endif %}
     </div>
 
     <label class="block"><span class="text-sm font-medium text-slate-700">Work done</span>
@@ -157,43 +169,85 @@
       </div>
     </div>
 
-    <!-- ── Wave 2: Maintenance checklist ─────────────────────────── -->
+    <!-- ── Wave 2: Maintenance checklist (Maintenance Survey Report — 39 items) ── -->
     <div class="border-t border-hairline pt-5">
       <div class="flex items-center justify-between mb-3">
-        <span class="text-sm font-semibold text-ink">Maintenance Checklist</span>
+        <span class="text-sm font-semibold text-ink">Maintenance Survey Checklist ({{ v.checklist_items|length or checklist_defaults|length }} items)</span>
         <button type="button" onclick="addChecklistItem()" class="text-xs text-primary hover:underline">+ Add item</button>
       </div>
-      <div id="checklist-body" class="space-y-2">
-        {% for it in v.checklist_items %}
-        <div class="checklist-row flex items-center gap-2">
-          <input type="text" value="{{ it.item }}" placeholder="Item name"
-                 class="flex-1 px-2.5 py-1.5 text-sm rounded-lg border border-hairline-strong"
-                 data-field="item">
-          <select class="px-2 py-1.5 text-sm rounded-lg border border-hairline-strong" data-field="status">
-            <option value="ok" {{ 'selected' if it.status=='ok' }}>✓ OK</option>
-            <option value="issue" {{ 'selected' if it.status=='issue' }}>⚠ Issue</option>
-            <option value="na" {{ 'selected' if it.status=='na' }}>— N/A</option>
-          </select>
-          <input type="text" value="{{ it.note or '' }}" placeholder="Note (optional)"
-                 class="w-36 px-2.5 py-1.5 text-sm rounded-lg border border-hairline-strong"
-                 data-field="note">
-          <button type="button" onclick="this.closest('.checklist-row').remove()"
-                  class="text-ink-tertiary hover:text-danger text-lg leading-none px-1">×</button>
-        </div>
-        {% endfor %}
+      <div class="grid grid-cols-[26px_1fr_68px_82px_138px_150px_24px] gap-2 px-1 pb-1.5 text-[10px] font-bold uppercase text-slate-500 border-b border-slate-200 mb-2">
+        <span class="text-right">Sr.</span>
+        <span>Particulars</span>
+        <span>Qty</span>
+        <span>Unit</span>
+        <span>Installed &amp; Working</span>
+        <span>Remark</span>
+        <span></span>
       </div>
-
-      <!-- Quick-add standard items -->
-      {% if not v.checklist_items %}
-      <div class="mt-2 flex flex-wrap gap-1.5">
-        {% for item in checklist_defaults %}
-        <button type="button" onclick="addChecklistItem('{{ item }}')"
-                class="text-[11px] px-2 py-1 rounded-full border border-hairline hover:border-amber-400 hover:bg-amber-50 transition text-ink-subtle">
-          {{ item }}
-        </button>
-        {% endfor %}
+      <div id="checklist-body" class="space-y-2 max-h-[520px] overflow-y-auto pr-1">
+        {% set _rows = v.checklist_items if v.checklist_items else [] %}
+        {% if _rows %}
+          {% for it in _rows %}
+          {% set _n = it.note or '' %}
+          {% set _parts = _n.split(' · ') %}
+          {% set _qty = (_parts[0][5:] if _parts|length > 0 and _parts[0].startswith('Qty: ') else '') %}
+          {% set _unit = (_parts[1][6:] if _parts|length > 1 and _parts[1].startswith('Unit: ') else (_parts[0][6:] if _parts|length > 0 and _parts[0].startswith('Unit: ') else '')) %}
+          {% set _rem = _n %}
+          {% if _qty or _unit %}
+            {% set _rem_list = [] %}
+            {% for _p in _parts %}{% if not _p.startswith('Qty: ') and not _p.startswith('Unit: ') %}{% set _ = _rem_list.append(_p) %}{% endif %}{% endfor %}
+            {% set _rem = _rem_list|join(' · ') %}
+          {% endif %}
+          <div class="checklist-row grid grid-cols-[26px_1fr_68px_82px_138px_150px_24px] items-center gap-2">
+            <span class="text-[11px] font-mono text-slate-400 text-right">{{ loop.index }}.</span>
+            <input type="text" value="{{ it.item }}" placeholder="Particulars"
+                   class="w-full min-w-0 px-2.5 py-1.5 text-sm rounded-lg border border-hairline-strong bg-white"
+                   data-field="item">
+            <input type="text" value="{{ _qty }}" placeholder="Qty"
+                   class="w-full min-w-0 px-2 py-1.5 text-sm rounded-lg border border-hairline-strong bg-white"
+                   data-field="qty">
+            <input type="text" value="{{ _unit }}" placeholder="Unit"
+                   class="w-full min-w-0 px-2 py-1.5 text-sm rounded-lg border border-hairline-strong bg-white"
+                   data-field="unit">
+            <select class="w-full px-2 py-1.5 text-sm rounded-lg border border-hairline-strong bg-white" data-field="status">
+              <option value="ok" {{ 'selected' if it.status=='ok' }}>✓ Yes</option>
+              <option value="issue" {{ 'selected' if it.status=='issue' }}>⚠ No / Issue</option>
+              <option value="na" {{ 'selected' if it.status=='na' }}>— N/A</option>
+            </select>
+            <input type="text" value="{{ _rem }}" placeholder="Remark"
+                   class="w-full min-w-0 px-2.5 py-1.5 text-sm rounded-lg border border-hairline-strong bg-white"
+                   data-field="remark">
+            <button type="button" onclick="this.closest('.checklist-row').remove()"
+                    class="text-ink-tertiary hover:text-danger text-lg leading-none px-1">×</button>
+          </div>
+          {% endfor %}
+        {% else %}
+          {% for item in checklist_defaults %}
+          <div class="checklist-row grid grid-cols-[26px_1fr_68px_82px_138px_150px_24px] items-center gap-2">
+            <span class="text-[11px] font-mono text-slate-400 text-right">{{ loop.index }}.</span>
+            <input type="text" value="{{ item }}" placeholder="Particulars"
+                   class="w-full min-w-0 px-2.5 py-1.5 text-sm rounded-lg border border-hairline-strong bg-white"
+                   data-field="item">
+            <input type="text" value="" placeholder="Qty"
+                   class="w-full min-w-0 px-2 py-1.5 text-sm rounded-lg border border-hairline-strong bg-white"
+                   data-field="qty">
+            <input type="text" value="" placeholder="Unit"
+                   class="w-full min-w-0 px-2 py-1.5 text-sm rounded-lg border border-hairline-strong bg-white"
+                   data-field="unit">
+            <select class="w-full px-2 py-1.5 text-sm rounded-lg border border-hairline-strong bg-white" data-field="status">
+              <option value="ok">✓ Yes</option>
+              <option value="issue">⚠ No / Issue</option>
+              <option value="na">— N/A</option>
+            </select>
+            <input type="text" value="" placeholder="Remark"
+                   class="w-full min-w-0 px-2.5 py-1.5 text-sm rounded-lg border border-hairline-strong bg-white"
+                   data-field="remark">
+            <button type="button" onclick="this.closest('.checklist-row').remove()"
+                    class="text-ink-tertiary hover:text-danger text-lg leading-none px-1">×</button>
+          </div>
+          {% endfor %}
+        {% endif %}
       </div>
-      {% endif %}
 
       <input type="hidden" name="checklist_items_json" id="checklist-json">
     </div>
@@ -528,27 +582,41 @@
 {% block scripts %}
 <script>
 function addChecklistItem(name) {
+  var body = document.getElementById('checklist-body');
+  var idx = body.querySelectorAll('.checklist-row').length + 1;
   var row = document.createElement('div');
-  row.className = 'checklist-row flex items-center gap-2';
+  row.className = 'checklist-row grid grid-cols-[26px_1fr_68px_82px_138px_150px_24px] items-center gap-2';
   row.innerHTML =
-    '<input type="text" value="'+(name||'')+'" placeholder="Item name" class="flex-1 px-2.5 py-1.5 text-sm rounded-lg border border-hairline-strong" data-field="item">' +
-    '<select class="px-2 py-1.5 text-sm rounded-lg border border-hairline-strong" data-field="status">' +
-      '<option value="ok">OK</option><option value="issue">Issue</option><option value="na">N/A</option>' +
+    '<span class="text-[11px] font-mono text-slate-400 text-right">' + idx + '.</span>' +
+    '<input type="text" value="'+(name||'')+'" placeholder="Particulars" class="w-full min-w-0 px-2.5 py-1.5 text-sm rounded-lg border border-hairline-strong bg-white" data-field="item">' +
+    '<input type="text" placeholder="Qty" class="w-full min-w-0 px-2 py-1.5 text-sm rounded-lg border border-hairline-strong bg-white" data-field="qty">' +
+    '<input type="text" placeholder="Unit" class="w-full min-w-0 px-2 py-1.5 text-sm rounded-lg border border-hairline-strong bg-white" data-field="unit">' +
+    '<select class="w-full px-2 py-1.5 text-sm rounded-lg border border-hairline-strong bg-white" data-field="status">' +
+      '<option value="ok">✓ Yes</option><option value="issue">⚠ No / Issue</option><option value="na">— N/A</option>' +
     '</select>' +
-    '<input type="text" placeholder="Note (optional)" class="w-36 px-2.5 py-1.5 text-sm rounded-lg border border-hairline-strong" data-field="note">' +
+    '<input type="text" placeholder="Remark" class="w-full min-w-0 px-2.5 py-1.5 text-sm rounded-lg border border-hairline-strong bg-white" data-field="remark">' +
     '<button type="button" onclick="this.closest(\'.checklist-row\').remove()" class="text-ink-tertiary hover:text-danger text-xl leading-none px-1">×</button>';
-  document.getElementById('checklist-body').appendChild(row);
+  body.appendChild(row);
 }
 function serializeChecklist() {
   var rows = document.querySelectorAll('.checklist-row');
   var data = [];
   rows.forEach(function(r) {
     var item = r.querySelector('[data-field="item"]').value.trim();
-    if (item) data.push({
-      item: item,
-      status: r.querySelector('[data-field="status"]').value,
-      note: r.querySelector('[data-field="note"]').value,
-    });
+    if (item) {
+      var qty = (r.querySelector('[data-field="qty"]') || {}).value || '';
+      var unit = (r.querySelector('[data-field="unit"]') || {}).value || '';
+      var rem = (r.querySelector('[data-field="remark"]') || {}).value || '';
+      var parts = [];
+      if (qty.trim()) parts.push('Qty: ' + qty.trim());
+      if (unit.trim()) parts.push('Unit: ' + unit.trim());
+      if (rem.trim()) parts.push(rem.trim());
+      data.push({
+        item: item,
+        status: r.querySelector('[data-field="status"]').value,
+        note: parts.join(' · '),
+      });
+    }
   });
   document.getElementById('checklist-json').value = JSON.stringify(data);
 }

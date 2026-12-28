@@ -929,7 +929,13 @@ def contracts():
 @login_required
 @staff_required
 def inspection_requests():
-    """Dedicated Ops view for Site Inspection Requests (new & scheduled inspections)."""
+    """Dedicated Ops view for Site Inspection Requests (uses the same full Enquiry flow)."""
+    enq_all = (
+        Enquiry.query.options(joinedload(Enquiry.assigned_to))
+        .order_by(Enquiry.created_at.desc())
+        .all()
+    )
+    enq_items = [e for e in enq_all if e.lead_category == "inspection"]
     items = (
         Contract.query.options(
             joinedload(Contract.customer),
@@ -937,16 +943,12 @@ def inspection_requests():
         )
         .filter(
             Contract.lead_stage.isnot(None),
-            or_(
-                Contract.application_notes.ilike("%category:inspection%"),
-                Contract.lead_stage.in_(["new", "inspection_scheduled", "inspection_done"]),
-                Contract.inspection_scheduled_date.isnot(None),
-            ),
+            Contract.application_notes.ilike("%category:inspection%"),
         )
         .order_by(Contract.created_at.desc())
         .all()
     )
-    return render_template("admin/inspection_requests.html", items=items)
+    return render_template("admin/inspection_requests.html", items=items, enq_items=enq_items)
 
 
 @admin_bp.route("/amc-requests")
@@ -2161,6 +2163,14 @@ def reschedule_visit(visit_id):
             v.technician_note = new_note
             changed = True
             flash(f"Note to technician updated for {v.label}.", "success")
+    if "technicians_submitted" in request.form:
+        raw_ids = [int(x) for x in request.form.getlist("technician_ids") if str(x).isdigit()]
+        if sorted(raw_ids) != sorted(v.assigned_technician_ids):
+            selected = User.query.filter(User.id.in_(raw_ids)).all() if raw_ids else []
+            v.technicians = selected
+            v.technician_id = selected[0].id if selected else None
+            changed = True
+            flash(f"Technician(s) updated for {v.label}.", "success")
     if changed:
         db.session.commit()
     else:
@@ -2749,6 +2759,18 @@ DEFAULT_INQUIRY_CHECKLIST = SAVED_SITE_INSPECTION_CHECKLIST
 @staff_required
 def enquiries():
     """Enquiry Management Dashboard: view, search, filter and track enquiries."""
+    return _render_enquiries_list(services_only=False)
+
+
+@admin_bp.route("/services")
+@login_required
+@staff_required
+def services():
+    """Services Dashboard: enquiries & inspections that require service/repair visits."""
+    return _render_enquiries_list(services_only=True)
+
+
+def _render_enquiries_list(services_only=False):
     is_pure_tech = current_user.is_technician and not (current_user.is_manager or current_user.is_admin)
     default_tab = "my" if (current_user.is_authenticated and not current_user.is_manager) else "all"
     tab = request.args.get("tab", default_tab)
@@ -2796,13 +2818,31 @@ def enquiries():
         joinedload(Enquiry.assigned_to),
         joinedload(Enquiry.quotation),
         selectinload(Enquiry.repair_visits),
+        selectinload(Enquiry.checklist_items),
     ).order_by(Enquiry.created_at.desc()).all()
 
-    # Lightweight KPI counts (fetch only status & assigned_to_id columns instead of full rows)
-    stat_q = db.session.query(Enquiry.status, Enquiry.assigned_to_id)
+    def _needs_service(e):
+        return bool(
+            any(it.status in ("fail", "attention") for it in (e.checklist_items or []))
+            or (e.repair_visits or [])
+        )
+
+    if services_only:
+        items = [e for e in items if _needs_service(e)]
+    else:
+        items = [e for e in items if e.lead_category != "inspection"]
+
+    # Lightweight KPI counts
+    stat_q = Enquiry.query.options(
+        selectinload(Enquiry.repair_visits),
+        selectinload(Enquiry.checklist_items),
+    )
     if is_pure_tech:
         stat_q = stat_q.filter(Enquiry.assigned_to_id == current_user.id)
-    stat_rows = stat_q.all()
+    if services_only:
+        stat_rows = [(e.status, e.assigned_to_id) for e in stat_q.all() if _needs_service(e)]
+    else:
+        stat_rows = [(e.status, e.assigned_to_id) for e in stat_q.all() if e.lead_category != "inspection"]
     stats = {
         "total": len(stat_rows),
         "new": sum(1 for st, _ in stat_rows if st == "new"),
@@ -2822,7 +2862,9 @@ def enquiries():
                            active_tab=tab,
                            search_query=q,
                            tech_filter=tech_filter,
-                           technicians=technicians)
+                           technicians=technicians,
+                           is_services_view=services_only,
+                           list_endpoint="admin.services" if services_only else "admin.enquiries")
 
 
 @admin_bp.route("/enquiry/new", methods=["GET", "POST"])
